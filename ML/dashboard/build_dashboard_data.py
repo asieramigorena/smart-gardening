@@ -1,9 +1,9 @@
 """Prepare the data files for the local dashboard (ML/dashboard).
 
-    python ML/src/fetch_site_weather.py bilbao 43.263 -2.935      # slow, cached
-    python ML/src/fetch_site_weather.py darrington 48.54 -121.45
+    python ML/dashboard/fetch_site_weather.py bilbao 43.263 -2.935      # slow, cached
+    python ML/dashboard/fetch_site_weather.py darrington 48.54 -121.45
     python ML/src/build_dataset.py
-    python ML/src/build_dashboard_data.py            # add --grid-only to refresh just the forecast map
+    python ML/dashboard/build_dashboard_data.py      # add --grid-only to refresh just the forecast map
 
 Writes into data/dashboard/app/:
   meta.json              grid axes, variables, terrain bounds, build time
@@ -24,8 +24,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from connectors import osm, terrain
-from connectors.open_meteo import OpenMeteoDataset
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))   # ML/src: connectors, garden, control
+
+from connectors.open_meteo import OpenMeteoDataset  # noqa: E402
+from geo import osm, terrain  # noqa: E402
 
 DATA = Path(__file__).resolve().parents[2] / "data"
 RAW = DATA / "raw" / "open_meteo"

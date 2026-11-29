@@ -175,3 +175,30 @@ table.scores th:first-child, table.scores td:first-child { text-align: left; }
 .map-legend { width: 270px; }
 .leaflet-control-scale-line { background: rgba(10,14,19,.75); color: var(--fg); border-color: var(--muted); font: 10px var(--mono); }
 .vec-canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+/* controller tab */
+.ctl-top { display: grid; grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); gap: 10px; align-items: stretch; }
+.ctl-verdict { display: grid; gap: 6px; align-content: start; }
+.ctl-head { font-size: 26px; font-weight: 600; letter-spacing: -.01em; color: var(--fg); line-height: 1.15; }
+.ctl-rule { justify-self: start; font: 11px var(--mono); padding: 2px 8px; border-radius: 3px; border: 1px solid var(--line2); color: var(--muted); }
+.ctl-rule.go { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.ctl-rule.bad { color: var(--bg); background: #fc8181; border-color: #fc8181; }
+.ctl-why { margin: 2px 0; font-size: 12px; line-height: 1.45; color: var(--fg); }
+.ctl-pulses { margin: 0; padding-left: 16px; font: 11px var(--mono); color: var(--muted); }
+.ctl-base { font-size: 12px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ctl-settings { display: grid; gap: 7px; }
+.ctl-tree ul { list-style: none; margin: 0; padding-left: 14px; border-left: 1px solid var(--line); }
+.ctl-tree > ul { padding-left: 0; border-left: 0; }
+.ctl-tree li { margin: 1px 0; }
+.ctl-tree .nd { display: flex; align-items: center; gap: 6px; padding: 1px 6px; border-radius: 3px; font-size: 12px; color: var(--muted); }
+.ctl-tree .nd::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--line2); }
+.ctl-tree .nd em { font-style: normal; font: 600 11px var(--mono); width: 10px; text-align: center; }
+.ctl-tree .nd.selector, .ctl-tree .nd.sequence { font-weight: 600; }
+.ctl-tree .nd.success { color: var(--fg); background: rgba(79, 209, 197, .10); }
+.ctl-tree .nd.success::before { background: var(--accent); border-color: var(--accent); }
+.ctl-tree .nd.failure { color: var(--fg); }
+.ctl-tree .nd.failure::before { border-color: #fc8181; }
+.ctl-tree .nd.action.success { background: var(--accent); color: var(--bg); }
+.ctl-tree .nd.action.success::before { background: var(--bg); border-color: var(--bg); }
+#ctl-when { min-height: 3em; }
+@media (max-width: 1100px) { .ctl-top { grid-template-columns: minmax(0, 1fr); } }

@@ -705,7 +705,7 @@ App.initMap = function initMap() {
 
   // green-space toggles, generated with icons and counts
   const toggles = $('#park-toggles');
-  if (!parks.length) toggles.append(el('p', { class: 'hint', text: 'No green-space data. Run: python ML/src/build_dashboard_data.py --parks' }));
+  if (!parks.length) toggles.append(el('p', { class: 'hint', text: 'No green-space data. Run: python ML/dashboard/build_dashboard_data.py --parks' }));
   for (const cat of ['allotments', 'garden', 'park', 'golf', 'protected']) {
     if (!parkLayers[cat]) continue;
     const s = PARK_STYLE[cat], input = el('input', { type: 'checkbox', id: `park-${cat}` });

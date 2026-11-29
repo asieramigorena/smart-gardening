@@ -1,6 +1,6 @@
 """Cache Open-Meteo observed weather and as-issued forecasts for a point.
 
-    python ML/src/fetch_site_weather.py bilbao 43.263 -2.935
+    python ML/dashboard/fetch_site_weather.py bilbao 43.263 -2.935
 
 Writes data/raw/open_meteo/<name>_observed.parquet and <name>_issued.parquet.
 Observed includes ERA5-Land modelled soil moisture and soil temperature, the
@@ -13,7 +13,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from connectors.open_meteo import OpenMeteoDataset
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))   # ML/src: connectors, garden, control
+
+from connectors.open_meteo import OpenMeteoDataset  # noqa: E402
 
 OUT_DIR = Path(__file__).resolve().parents[2] / "data" / "raw" / "open_meteo"
 START = "2024-01-01"

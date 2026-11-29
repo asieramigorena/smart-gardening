@@ -23,6 +23,7 @@
     <button data-tab="cross">Cross-analysis</button>
     <button data-tab="carpet">Carpet</button>
     <button data-tab="skill">Forecast skill</button>
+    <button data-tab="ctl">Controller</button>
   </nav>
 </header>
 
@@ -219,6 +220,50 @@
     </div>
   </div>
 </section>
+
+<!-- ============================ CONTROLLER ============================ -->
+<section class="tab" id="tab-ctl">
+  <div class="split">
+    <aside class="panel controls">
+      <h2>Bed</h2>
+      <label>Site <select id="ctl-site"></select></label>
+      <label>Bed <select id="ctl-bed"></select></label>
+      <p class="hint" id="ctl-source"></p>
+
+      <h2>Decision hour</h2>
+      <input type="range" id="ctl-hour" min="0" max="1" step="1" value="1" aria-label="Decision hour">
+      <div class="seg" id="ctl-step">
+        <button data-h="-24" title="One day earlier">−1 d</button><button data-h="-1" title="One hour earlier">−1 h</button><button data-h="1" title="One hour later">+1 h</button><button data-h="24" title="One day later">+1 d</button><button data-h="latest" title="Latest hour with complete forecasts">latest</button>
+      </div>
+      <div class="readout" id="ctl-when">–</div>
+
+      <h2>What if</h2>
+      <label class="chk"><input type="checkbox" id="ctl-theta-on"> Override root-zone θ</label>
+      <label><span class="row"><input type="range" id="ctl-theta" min="0.02" max="0.6" step="0.005" value="0.2" disabled><output id="ctl-theta-out">0.200</output></span></label>
+      <label>Hours since the valve last opened <input type="number" id="ctl-since" min="0" step="1" placeholder="never"></label>
+      <label class="chk"><input type="checkbox" id="ctl-fault"> Probes down (sensor fault)</label>
+      <label>Outage length, hours <input type="number" id="ctl-outage" min="1" max="336" step="1" value="72" disabled></label>
+
+      <h2>Controller settings</h2>
+      <div id="ctl-settings" class="ctl-settings"></div>
+      <button id="ctl-reset" type="button">Reset to defaults</button>
+      <p class="hint">Each change re-runs the Python controller on the server for this hour. The 10th and 50th percentiles come from the bucket forecaster that stands in for the forest until it is trained.</p>
+    </aside>
+
+    <div class="charts">
+      <div class="ctl-top">
+        <div class="panel ctl-verdict" id="ctl-verdict"><div class="muted">loading…</div></div>
+        <div class="panel"><div class="panel-head"><h2>Root-zone moisture</h2><span class="muted">past 4 days, forecast 2 days</span></div>
+          <div class="keys" id="ctl-keys"></div>
+          <div class="plot" id="ctl-plot"></div></div>
+      </div>
+      <div class="grid2">
+        <div class="panel"><div class="panel-head"><h2>Behavior tree, this hour</h2><span class="muted">? selector · → sequence</span></div><div class="ctl-tree" id="ctl-tree"></div></div>
+        <div class="panel"><div class="panel-head"><h2>What the controller saw</h2></div><table class="probe-table" id="ctl-inputs"></table></div>
+      </div>
+    </div>
+  </div>
+</section>
 </main>
 
 <div id="fatal" hidden></div>
@@ -229,6 +274,7 @@
 <script src="js/map.js"></script>
 <script src="js/series.js"></script>
 <script src="js/analysis.js"></script>
+<script src="js/controller.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

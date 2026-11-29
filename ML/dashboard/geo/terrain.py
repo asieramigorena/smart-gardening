@@ -12,7 +12,7 @@ import math
 import numpy as np
 from PIL import Image
 
-from . import utils
+from connectors import utils   # shared HTTP retries in ML/src/connectors
 
 TILE_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 TILE = 256
