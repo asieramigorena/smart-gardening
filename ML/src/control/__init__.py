@@ -7,15 +7,13 @@ Written by Diego Revilla on 27-11-2026
 Copyright University of Deusto
 """
 
-from .controller import (Blackboard, Controller, ControllerSettings, Decision, IrrigationController, Observation,
-                         Pulse, Quantiles, rain_covers_deficit, seconds_for_depth, sensors_unhealthy,
-                         split_into_pulses, to_commands)
+from .controller import (Blackboard, Controller, ControllerSettings, Decision, Dosing, IrrigationController,
+                         Observation, Pulse, Quantiles, Rule)
 from .forecaster import DEFAULT_Q10_OFFSETS, BucketForecaster
 from .tree import Action, Condition, Node, Selector, Sequence, Status
 
 __all__ = [
-    "Blackboard", "Controller", "ControllerSettings", "Decision", "IrrigationController", "Observation", "Pulse",
-    "Quantiles", "rain_covers_deficit", "seconds_for_depth", "sensors_unhealthy", "split_into_pulses", "to_commands",
-    "DEFAULT_Q10_OFFSETS", "BucketForecaster",
+    "Blackboard", "Controller", "ControllerSettings", "Decision", "Dosing", "IrrigationController", "Observation",
+    "Pulse", "Quantiles", "Rule", "DEFAULT_Q10_OFFSETS", "BucketForecaster",
     "Action", "Condition", "Node", "Selector", "Sequence", "Status",
 ]

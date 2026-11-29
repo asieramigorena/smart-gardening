@@ -21,13 +21,12 @@ class Paths:
     ML = REPO / "ML"
     CONFIG = ML / "config"
     GARDEN_CONFIG = CONFIG / "garden.toml"
+    CONFIG_FILE = CONFIG / "config.toml"
 
     # Data, built by the pipeline
     DATA = REPO / "data"
     RAW = DATA / "raw"
-    RAW_USCRN = RAW / "uscrn"
     RAW_OPEN_METEO = RAW / "open_meteo"
-    RAW_OSM = RAW / "osm"
     PROCESSED = DATA / "processed"
     TRAINING = DATA / "training"
     DASHBOARD = DATA / "dashboard" / "app"

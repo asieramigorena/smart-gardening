@@ -143,7 +143,7 @@ cmd_setup() {
 
   bold "== .env"
   if [ -f .env ]; then ok ".env exists"
-  else cp .env.example .env; warn ".env created from .env.example: fill in AEMET_KEY"; fi
+  else cp .env.example .env; warn ".env created from .env.example"; fi
 
   bold "== git hooks"
   have pre-commit || uv tool install -q pre-commit   # isolated, on PATH (~/.local/bin), as pipx would

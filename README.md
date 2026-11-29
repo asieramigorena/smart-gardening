@@ -17,7 +17,7 @@ If a hook fails, the commit is aborted: remove the secret (or run `terraform fmt
 A secret that reaches a pushed commit stays in the git history and must be revoked, so do not
 bypass the hooks with `git commit --no-verify`.
 
-Create your local environment file in the repository root and fill in the secrets (e.g. `AEMET_KEY`):
+Create your local environment file in the repository root and fill in any secrets:
 
     cp .env.example .env
 

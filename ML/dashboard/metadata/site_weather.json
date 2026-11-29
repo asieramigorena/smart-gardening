@@ -1,0 +1,11 @@
+{
+  "start": "2024-01-01",
+  "observed_variables": [
+    "precipitation", "et0_fao_evapotranspiration",
+    "soil_moisture_0_to_7cm", "soil_moisture_7_to_28cm", "soil_moisture_28_to_100cm"
+  ],
+  "forecast_variables": ["precipitation", "precipitation_probability", "et0_fao_evapotranspiration"],
+  "sites": {
+    "bilbao": {"lat": 43.263, "lon": -2.935}
+  }
+}

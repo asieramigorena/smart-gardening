@@ -1,17 +1,16 @@
 # Dashboard (Garden Water Atlas)
 
-Everything the local dashboard needs lives in this folder: the data builders, the server, the
+The dashboard shows only what the prediction uses: the probes (or Bilbao's modelled soil moisture), rain, ET₀, radiation and the forecasts as issued. Everything it needs lives in this folder: the data builders, the server, the
 inference engine behind the Controller tab, and the web app. It reuses the project packages in
 `ML/src` (`connectors`, `garden`, `training`, `control`) but nothing in `ML/src` depends on it.
 
 ```
 ML/dashboard/
-  fetch_site_weather.py    Open-Meteo observed weather + forecasts as issued for a point (slow, cached)
-  build_dashboard_data.py  writes data/dashboard/app/: forecast grid, terrain, parks, hourly series per site
-  geo/                     dashboard-only sources: terrain.py (Terrarium tiles), osm.py (green spaces)
+  fetch_site_weather.py    Bilbao's rain, ET₀, ERA5-Land soil moisture and forecasts as issued (once, cached)
+  build_dashboard_data.py  writes data/dashboard/app/: meta.json and one hourly series per site
   serve.py                 static server for web/, /data/ from data/dashboard/app/, and the /api/ endpoints
   inference.py             runs the behavior tree for one bed and hour (Controller tab)
-  web/                     the app: index.html, style.css, js/, vendor/ (d3, uPlot, Leaflet)
+  web/                     the app: index.html, style.css, js/, vendor/ (d3, uPlot)
 ```
 
 ## Run it
@@ -19,14 +18,14 @@ ML/dashboard/
 With the launcher (`ML/run.sh` with no arguments lists every command):
 
 ```bash
-ML/run.sh weather            # both sites, once; weather --refresh to redo
+ML/run.sh weather            # Bilbao, downloaded once (delete the file to fetch again)
 ML/run.sh dataset            # Darrington hourly table
 ML/run.sh training-set       # optional: calibrated soil, q10 spread
-ML/run.sh dashboard-data     # --grid-only, --parks
+ML/run.sh dashboard-data     # the two site series
 ML/run.sh dashboard          # http://localhost:8765
 ```
 
-The map and chart tabs need only the standard library on the server side. The Controller tab
+The chart tabs need only the standard library on the server side. The Controller tab
 runs Python per request, so start the server with `.venv/bin/python`; otherwise the tab
 says which package is missing.
 
@@ -34,7 +33,6 @@ says which package is missing.
 
 | Tab | Shows |
 |---|---|
-| Map | forecast grid over Bilbao on shaded terrain, RGB composites, isolines, wind, green spaces |
 | Time series | zoom-linked hourly panels per site |
 | Cross-analysis | scatter with lag, lag correlation, correlation matrix |
 | Carpet | hour of day against date |

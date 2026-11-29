@@ -21,8 +21,7 @@ usage() {
 Usage: ML/run.sh <command> [arguments passed through]
 
 Setup
-  setup [--notebooks]       create .venv and install ML/requirements.txt
-                            (--notebooks adds scikit-learn, matplotlib, Jupyter)
+  setup                     create .venv and install ML/requirements.txt (includes the notebook packages)
 
 Data and training set
   dataset [args]            Darrington hourly table: USCRN probes + Open-Meteo (build_dataset.py)
@@ -30,9 +29,9 @@ Data and training set
                             e.g. training-set --list, training-set --zone darrington
 
 Dashboard
-  weather [site|all]        observed weather + forecasts as issued for bilbao/darrington (default all;
-                            add --refresh to redo the cached download)
-  dashboard-data [args]     data/dashboard/app/ (--grid-only, --parks)
+  weather [site|all]        Bilbao's observed weather, soil moisture and forecasts as issued (default all),
+                            downloaded once: delete a file in data/raw/open_meteo to fetch it again
+  dashboard-data            data/dashboard/app/: the two site series the dashboard shows
   dashboard [args]          serve it (--port 9000, --no-open)
 
 Research notebooks (ML/notebooks, run in place so the saved outputs are fresh)
@@ -56,7 +55,7 @@ need_env() {
 }
 
 need_module() {   # need_module <import name>
-  "$PY" -c "import $1" 2>/dev/null || { echo "Missing $1: run  ML/run.sh setup --notebooks" >&2; exit 1; }
+  "$PY" -c "import $1" 2>/dev/null || { echo "Missing $1: run  ML/run.sh setup" >&2; exit 1; }
 }
 
 run_notebook() {  # executes a notebook in place, stopping at the first failing cell
@@ -87,7 +86,6 @@ case "$cmd" in
       if command -v uv >/dev/null; then uv venv "$REPO/.venv"; else python3 -m venv "$REPO/.venv"; fi
     fi
     req="$ML/requirements.txt"
-    [ "${1:-}" = "--notebooks" ] && req="$ML/notebooks/requirements.txt"
     if command -v uv >/dev/null; then uv pip install --python "$PY" -r "$req"
     else "$PY" -m pip install -r "$req"; fi
     ;;
@@ -97,14 +95,10 @@ case "$cmd" in
     need_env
     site="${1:-all}"
     [ $# -gt 0 ] && shift
+    # coordinates come from ML/dashboard/metadata/site_weather.json
     case "$site" in
-      bilbao)     "$PY" -u "$ML/dashboard/fetch_site_weather.py" bilbao 43.263 -2.935 "$@" ;;
-      darrington) "$PY" -u "$ML/dashboard/fetch_site_weather.py" darrington 48.54 -121.45 "$@" ;;
-      all|--refresh)
-        [ "$site" = "--refresh" ] && set -- --refresh "$@"
-        "$PY" -u "$ML/dashboard/fetch_site_weather.py" bilbao 43.263 -2.935 "$@"
-        "$PY" -u "$ML/dashboard/fetch_site_weather.py" darrington 48.54 -121.45 "$@" ;;
-      *) echo "unknown site '$site' (bilbao, darrington or all)" >&2; exit 2 ;;
+      all) "$PY" -u "$ML/dashboard/fetch_site_weather.py" bilbao "$@" ;;
+      *)   "$PY" -u "$ML/dashboard/fetch_site_weather.py" "$site" "$@" ;;
     esac
     ;;
   dashboard-data) need_env; exec "$PY" -u "$ML/dashboard/build_dashboard_data.py" "$@" ;;
@@ -114,7 +108,7 @@ case "$cmd" in
   notebooks)      need_env; run_notebook baselines; run_notebook season_replay ;;
   jupyter)
     need_env
-    [ -x "$REPO/.venv/bin/jupyter-lab" ] || { echo "JupyterLab missing: run  ML/run.sh setup --notebooks" >&2; exit 1; }
+    [ -x "$REPO/.venv/bin/jupyter-lab" ] || { echo "JupyterLab missing: run  ML/run.sh setup" >&2; exit 1; }
     exec "$REPO/.venv/bin/jupyter-lab" "$ML/notebooks" "$@"
     ;;
   test)           need_env; exec "$PY" -m unittest discover -s "$ML/tests" "$@" ;;

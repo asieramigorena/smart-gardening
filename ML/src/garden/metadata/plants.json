@@ -18,7 +18,6 @@
       "root_depth_min_m": 0.15,
       "root_depth_max_m": 1.0,
       "depletion_fraction": 0.4,
-      "max_height_m": 0.6,
       "perennial": false
     },
     {
@@ -38,7 +37,6 @@
       "root_depth_min_m": 0.1,
       "root_depth_max_m": 0.4,
       "depletion_fraction": 0.3,
-      "max_height_m": 0.3,
       "perennial": false
     },
     {
@@ -58,7 +56,6 @@
       "root_depth_min_m": 0.15,
       "root_depth_max_m": 0.8,
       "depletion_fraction": 0.3,
-      "max_height_m": 0.7,
       "perennial": false
     },
     {
@@ -78,7 +75,6 @@
       "root_depth_min_m": 0.15,
       "root_depth_max_m": 0.6,
       "depletion_fraction": 0.45,
-      "max_height_m": 0.4,
       "perennial": false
     },
     {
@@ -98,7 +94,6 @@
       "root_depth_min_m": 0.15,
       "root_depth_max_m": 0.8,
       "depletion_fraction": 0.5,
-      "max_height_m": 0.3,
       "perennial": false
     },
     {
@@ -118,7 +113,6 @@
       "root_depth_min_m": 0.1,
       "root_depth_max_m": 0.75,
       "depletion_fraction": 0.35,
-      "max_height_m": 0.3,
       "perennial": false
     },
     {
@@ -138,7 +132,6 @@
       "root_depth_min_m": 0.15,
       "root_depth_max_m": 0.5,
       "depletion_fraction": 0.35,
-      "max_height_m": 0.6,
       "perennial": false
     },
     {
@@ -158,7 +151,6 @@
       "root_depth_min_m": 0.2,
       "root_depth_max_m": 0.3,
       "depletion_fraction": 0.2,
-      "max_height_m": 0.2,
       "perennial": true
     },
     {
@@ -178,7 +170,6 @@
       "root_depth_min_m": 0.5,
       "root_depth_max_m": 0.5,
       "depletion_fraction": 0.4,
-      "max_height_m": 0.1,
       "perennial": true,
       "_note": "Cool-season turf (rye, bluegrass, fescue): the stages describe spring green-up, summer and autumn decline over one year from March."
     }

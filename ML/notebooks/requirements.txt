@@ -1,6 +1,0 @@
--r ../requirements.txt
-scikit-learn
-matplotlib
-nbclient
-ipykernel
-jupyterlab

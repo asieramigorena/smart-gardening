@@ -19,6 +19,8 @@ import pandas as pd
 
 from garden import SoilProbe, Zone
 
+from .columns import Columns
+
 
 class ProbeFlag(IntFlag):
     OK = 0
@@ -47,36 +49,40 @@ class SensorQualityControl:
     def flags(self, frame: pd.DataFrame, probe: SoilProbe) -> pd.Series:
         s = self.settings
         theta = frame[probe.channel].astype(float)
-        run_id = (theta.diff() != 0).cumsum()
-        run_length = theta.groupby(run_id).transform("size")
+        run_length = theta.groupby((theta.diff() != 0).cumsum()).transform("size")
         rise, fall = theta - theta.shift(1), theta - theta.shift(-1)
         checks = {
             ProbeFlag.MISSING: theta.isna(),
             ProbeFlag.OUT_OF_RANGE: (theta < s.theta_min) | (theta > s.theta_max),
             ProbeFlag.STUCK: (run_length >= s.stuck_hours) & theta.notna(),
-            ProbeFlag.SPIKE: (np.sign(rise) == np.sign(fall))
-                             & (np.minimum(rise.abs(), fall.abs()) > s.spike_threshold),
+            ProbeFlag.SPIKE: (np.sign(rise) == np.sign(fall)) & (np.minimum(rise.abs(), fall.abs()) > s.spike_threshold),
         }
+        flags = np.zeros(len(theta), dtype=np.int16)
+
+        # frozen soil can only be told where the probe has a temperature channel
         if probe.temperature_channel and probe.temperature_channel in frame:
             checks[ProbeFlag.FROZEN_SOIL] = frame[probe.temperature_channel] <= s.freezing_c
-        flags = np.zeros(len(theta), dtype=np.int16)
+
+        # every failed check sets its bit
         for flag, hit in checks.items():
             flags |= np.where(hit.to_numpy(dtype=bool), int(flag), 0).astype(np.int16)
-        return pd.Series(flags, index=theta.index, name=f"qc_{probe.label}")
+
+        return pd.Series(flags, index=theta.index, name=Columns.qc(probe.label))
 
     def apply(self, frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
         """Returns (clean readings with flagged values as NaN, flag masks)."""
         clean, masks = {}, {}
+
+        # every probe is checked on its own
         for probe in self.zone.probes:
             flags = self.flags(frame, probe)
             clean[probe.channel] = frame[probe.channel].where(flags.to_numpy() == int(ProbeFlag.OK))
             masks[flags.name] = flags
+
         return pd.DataFrame(clean, index=frame.index), pd.DataFrame(masks, index=frame.index)
 
     @staticmethod
     def summary(masks: pd.DataFrame) -> dict[str, dict[str, int]]:
-        """Hours carrying each flag, per probe."""
-        # int(flag): IntFlag members are iterable, which pandas would treat as a sequence
-        return {col: {flag.name.lower(): int(((masks[col].to_numpy() & int(flag)) > 0).sum())
-                      for flag in ProbeFlag if flag}
+        """Hours carrying each flag, per probe. int(flag): pandas would iterate an IntFlag member."""
+        return {col: {flag.name.lower(): int(((masks[col].to_numpy() & int(flag)) > 0).sum()) for flag in ProbeFlag if flag}
                 for col in masks}

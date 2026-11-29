@@ -5,7 +5,7 @@
 # each component's suite in its own environment with CI's pinned versions and Python 3.11.
 
 # ML: pipeline, dashboard and research notebooks
--r ML/notebooks/requirements.txt
+-r ML/requirements.txt
 
 # Backend: ingestion service, reading simulator, end-to-end check, message contracts
 -r DB/ingest/requirements.txt

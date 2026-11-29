@@ -16,7 +16,7 @@ Copyright University of Deusto
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -38,15 +38,21 @@ class Soil:
     intake_rate_mm_h: float
     source: str = ""
 
+    CALIBRATED_SUFFIX = "@calibrated"
+    SATURATION_MARGIN = 0.01     # θ_sat stays above the wettest reading after calibration
+
     def __post_init__(self) -> None:
+
+        # the limits must be ordered, or every derived quantity is meaningless
         if not 0.0 < self.theta_wp < self.theta_fc < self.theta_sat < 1.0:
             raise ValidationError(
                 f"Soil {self.key!r}",
                 f"need 0 < θ_WP < θ_FC < θ_sat < 1, got {self.theta_wp}, {self.theta_fc}, {self.theta_sat}")
+
+        # rates are divisors downstream
         if self.ksat_mm_h <= 0 or self.intake_rate_mm_h <= 0:
             raise ValidationError(f"Soil {self.key!r}", "conductivity and intake rate must be positive")
 
-    # ------------------------------------------------------------------ limits
     @property
     def available_water(self) -> float:
         """θ_FC − θ_WP (m³/m³); multiply by 1000 for mm of water per m of roots."""
@@ -65,49 +71,39 @@ class Soil:
         return self.theta_fc - np.asarray(depletion_fraction, dtype=float) * self.available_water
 
     def relative_depletion(self, theta):
-        """D_r / TAW: 0 at field capacity, 1 at wilting point, negative when
-        wetter than field capacity. Comparable across soils."""
+        """D_r / TAW: 0 at field capacity, 1 at wilting point, negative when wetter. Comparable across soils."""
         return (self.theta_fc - np.asarray(theta, dtype=float)) / self.available_water
 
-    def clip(self, theta):
-        """Clip moisture to the physical range [θ_WP, θ_sat]."""
-        return np.clip(theta, self.theta_wp, self.theta_sat)
-
-    # ------------------------------------------------------------ calibration
     def calibrated(self, calibration: SoilCalibration) -> Soil:
-        """A copy whose limits come from the probe record instead of the
-        textbook texture class (keeps conductivity and intake rate)."""
-        return replace(self, key=f"{self.key}@calibrated", theta_fc=calibration.theta_fc,
+        """A copy whose limits come from the probe record (keeps conductivity and intake rate)."""
+        return replace(self, key=f"{self.key}{self.CALIBRATED_SUFFIX}", theta_fc=calibration.theta_fc,
                        theta_wp=calibration.theta_wp,
-                       theta_sat=max(self.theta_sat, calibration.theta_max + 0.01),
+                       theta_sat=max(self.theta_sat, calibration.theta_max + self.SATURATION_MARGIN),
                        source=f"{self.source}; θ_FC and θ_WP calibrated from probes ({calibration.method})")
 
     def to_dict(self) -> dict:
-        return {"key": self.key, "name": self.name, "theta_sat": self.theta_sat, "theta_fc": self.theta_fc,
-                "theta_wp": self.theta_wp, "ksat_mm_h": self.ksat_mm_h,
-                "intake_rate_mm_h": self.intake_rate_mm_h, "source": self.source}
+        return asdict(self)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SoilCalibration:
     """Field capacity and wilting point estimated from a moisture record.
 
-    Probes are rarely calibrated to the soil they sit in, so textbook limits
-    can disagree with readings by several percentage points. Calibrating keeps
-    the success band (θ_refill to θ_FC) consistent with what the probe reports.
+    Probes are rarely calibrated to the soil they sit in, so textbook limits can disagree with
+    readings by several percentage points. Calibrating keeps the success band consistent with
+    what the probe reports.
 
-    - θ_FC: median moisture ``drainage_h`` hours after a soaking rain
-      (≥ ``soak_mm`` in 24 h) with no further rain during the drainage period.
-      That is the operational definition of field capacity.
-    - θ_WP: the texture-class value, unless the probe goes lower; then the
-      ``wp_quantile`` of the record (a probe offset, not drier soil).
+    - θ_FC: median moisture ``drainage_h`` hours after a soaking rain (≥ ``soak_mm`` in 24 h)
+      with no further rain during the drainage period: the operational definition of field capacity.
+    - θ_WP: the texture-class value, unless the probe goes lower; then the ``wp_quantile`` of the
+      record (a probe offset, not drier soil).
     """
 
     theta_fc: float
     theta_wp: float
     theta_max: float
     events: int
-    method: str = field(default="post-drainage median")
+    method: str = "post-drainage median"
 
     @classmethod
     def from_record(cls, theta: pd.Series, rain_mm: pd.Series, texture: Soil, *, soak_mm: float = 10.0,
@@ -118,18 +114,21 @@ class SoilCalibration:
         rain_24h = rain.rolling(24, min_periods=1).sum()
         rain_after = rain[::-1].rolling(drainage_h, min_periods=1).sum()[::-1].shift(-1)  # (t, t+drainage]
         soaked = (rain_24h >= soak_mm) & (rain_after <= dry_tolerance_mm)
-        starts = soaked & ~soaked.shift(1, fill_value=False)
-        samples = theta.shift(-drainage_h)[starts].dropna()
+        samples = theta.shift(-drainage_h)[soaked & ~soaked.shift(1, fill_value=False)].dropna()
+
+        # too few drainage events give a noisy median
         if len(samples) < min_events:
             raise DataError(f"only {len(samples)} drainage events found; need {min_events} to estimate θ_FC")
+
         theta_fc = float(samples.median())
-        observed_floor = float(theta.quantile(wp_quantile))
-        theta_wp = min(texture.theta_wp, observed_floor)
+        theta_wp = min(texture.theta_wp, float(theta.quantile(wp_quantile)))
+
+        # a record that never drains above its floor cannot be calibrated
         if theta_wp >= theta_fc:
             raise DataError(f"calibrated θ_WP {theta_wp:.3f} is not below θ_FC {theta_fc:.3f}")
+
         return cls(theta_fc=round(theta_fc, 4), theta_wp=round(theta_wp, 4),
                    theta_max=float(theta.max()), events=len(samples))
 
     def to_dict(self) -> dict:
-        return {"theta_fc": self.theta_fc, "theta_wp": self.theta_wp, "theta_max": self.theta_max,
-                "events": self.events, "method": self.method}
+        return asdict(self)

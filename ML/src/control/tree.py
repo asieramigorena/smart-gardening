@@ -31,9 +31,8 @@ class Status(Enum):
 
 
 class Node(ABC):
-    """Every tick is recorded on the blackboard's `trace` (when it has one),
-    so a decision can be explained afterwards: which branches were tried and
-    which one acted."""
+    """Every tick is recorded on the blackboard's `trace` (when it has one), so a decision can be
+    explained afterwards: which branches were tried and which one acted."""
 
     def __init__(self, name: str):
         self.name = name
@@ -41,8 +40,11 @@ class Node(ABC):
     def tick(self, bb: Any) -> Status:
         status = self._tick(bb)
         trace = getattr(bb, "trace", None)
+
+        # blackboards without a trace are allowed (tests, quick checks)
         if trace is not None:
             trace.append((self.name, status))
+
         return status
 
     @abstractmethod
@@ -78,8 +80,11 @@ class Action(Node):
 class Composite(Node):
     def __init__(self, name: str, children: Seq[Node]):
         super().__init__(name)
+
+        # an empty composite would always succeed or always fail, silently
         if not children:
             raise ValueError(f"{type(self).__name__} {name!r} needs at least one child")
+
         self.children = tuple(children)
 
 
@@ -87,20 +92,23 @@ class Sequence(Composite):
     """AND: ticks the children in order and stops at the first FAILURE."""
 
     def _tick(self, bb: Any) -> Status:
+
         # stopping early is what keeps an Action from running when its guard Condition failed
         for child in self.children:
             if child.tick(bb) is Status.FAILURE:
                 return Status.FAILURE
+
         return Status.SUCCESS
 
 
 class Selector(Composite):
-    """OR, also called Fallback: tries the children in priority order and
-    stops at the first SUCCESS."""
+    """OR, also called Fallback: tries the children in priority order and stops at the first SUCCESS."""
 
     def _tick(self, bb: Any) -> Status:
+
         # the controller's root is a Selector, so its children's order is the rules' priority
         for child in self.children:
             if child.tick(bb) is Status.SUCCESS:
                 return Status.SUCCESS
+
         return Status.FAILURE

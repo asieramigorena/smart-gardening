@@ -129,7 +129,7 @@ App.initCross = async function initCross() {
     f.svg.append('line').attr('x1', x(cur)).attr('x2', x(cur)).attr('y1', f.m.t).attr('y2', f.H - f.m.b).attr('stroke', '#fff').attr('stroke-dasharray', '3 3');
 
     // correlation matrix
-    const keys = baseVars(site).filter((k) => !/air_temp_(max|min)|surface_pressure/.test(k)).slice(0, 18);
+    const keys = baseVars(site).slice(0, 18);
     const cols = keys.map((k) => prepared(site, k, i0, i1));
     const host = $('#cx-matrix'), W = Math.max(320, host.clientWidth || 520), label = 150, cell = Math.max(14, Math.floor((W - label - 70) / keys.length)), size = cell * keys.length;
     host.replaceChildren();
@@ -252,7 +252,7 @@ App.initCarpet = async function initCarpet() {
 App.initSkill = async function initSkill() {
   const st = App.state.skill = { site: 'bilbao', v: null, res: 'd', lead: 1, thr: 1 };
   fillSelect($('#sk-site'), Object.entries(SITES).map(([value, s]) => ({ value, label: s.label })), st.site);
-  const STATION = { precipitation: 'precip_mm', temperature_2m: 'air_temp_c', shortwave_radiation: 'solar_rad_wm2', relative_humidity_2m: 'rh_pct' };
+  const STATION = { precipitation: 'precip_mm', shortwave_radiation: 'solar_rad_wm2' };
   const observedFor = (site, base) => [base, STATION[base], 'om_' + base].find((k) => k && site.cols[k]);
   const LEAD_COLOURS = ['#4fd1c5', '#f6ad55', '#b794f4'];
 

@@ -1,14 +1,13 @@
 """
 __init__.py
-This package contains connectors to external data sources for weather, light and soil moisture data.
+Connectors to the external sources the prediction reads: USCRN probes and rain, Open-Meteo ET₀ and forecasts.
 
 Written by Diego Revilla on 29-11-2026
 Copyright University of Deusto
 """
 
-from .aemet import AemetDataset
 from .open_meteo import OpenMeteoDataset, OpenMeteoError
 from .uscrn import UscrnDataset
 from .utils import HTTPUtils
 
-__all__ = ["AemetDataset", "HTTPUtils", "OpenMeteoDataset", "OpenMeteoError", "UscrnDataset"]
+__all__ = ["HTTPUtils", "OpenMeteoDataset", "OpenMeteoError", "UscrnDataset"]
