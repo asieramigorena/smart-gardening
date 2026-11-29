@@ -37,6 +37,7 @@ class Environment(metaclass=SingletonMeta):
     def get(name: str, default: str | None = None) -> str | None:
         """The variable's value, or the default when it is not set."""
         env = Environment()
+
         return os.environ.get(name) or env._secrets.get(name) or env._config.get(name) or default
 
     @staticmethod

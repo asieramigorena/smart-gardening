@@ -13,5 +13,8 @@
   },
   "previous_run_suffix": "_previous_day",
   "lead_suffix": "_lead",
-  "lead_unit": "d"
+  "lead_unit": "d",
+  "cache_file": "{kind}_{lat:.3f}_{lon:.3f}_{start}_{end}_{variables}.parquet",
+  "observed_prefix": "om_",
+  "forecast_prefix": "fc_"
 }

@@ -1,13 +1,7 @@
 """
 features.py
-Feature blocks of the moisture forest (ML/docs/README.md, "Forest / Inputs").
-
-Every row is a decision time t: the end of an hour whose observations have
-just arrived. A block may use anything observed up to and including t, and
-forecasts only through ForecastView (what was issued before t). Each block
-declares its group name and returns a frame of uniquely named columns; the
-builder checks names and alignment, so blocks can be added or removed
-without touching the others.
+Feature blocks of the moisture forest: each row is a decision time t, using observations up to t
+and forecasts only through ForecastView.
 
 Written by Diego Revilla on 12-11-2026
 Copyright University of Deusto
@@ -33,14 +27,14 @@ class BuildContext:
 
     zone: Zone
     weather: WeatherChannels
-    frame: pd.DataFrame          # raw hourly table, regular UTC index
-    theta: pd.DataFrame          # probe readings after quality control
-    qc: pd.DataFrame             # quality flags per probe
-    theta_rz: pd.Series          # root-zone moisture
-    days: np.ndarray             # days since planting / season start
+    frame: pd.DataFrame
+    theta: pd.DataFrame
+    qc: pd.DataFrame
+    theta_rz: pd.Series
+    days: np.ndarray
     root_depth_m: np.ndarray
     kc: np.ndarray
-    irrigation_s: pd.Series      # valve-open seconds in each hour
+    irrigation_s: pd.Series
     forecast: ForecastView
 
     @property
@@ -62,7 +56,7 @@ class FeatureBlock(ABC):
 
     @staticmethod
     def rolling_sum(series: pd.Series, hours: int, min_coverage: float = 0.9) -> pd.Series:
-        """Sum over the ``hours`` ending at t; scaled up over small gaps, NaN over large ones."""
+        """sum over the hours ending at t; scaled up over small gaps, NaN over large ones"""
         return series.rolling(hours, min_periods=max(1, int(np.ceil(min_coverage * hours)))).mean() * hours
 
 
@@ -115,7 +109,7 @@ class IrrigationHistoryFeatures(FeatureBlock):
     group = "irrigation"
 
     def __init__(self, cap_h: float = 720.0):
-        self.cap_h = cap_h  # "never irrigated" is encoded as this many hours
+        self.cap_h = cap_h
 
     def build(self, ctx: BuildContext) -> pd.DataFrame:
         opened = ctx.irrigation_s > 0
@@ -165,8 +159,7 @@ class ForecastFeatures(FeatureBlock):
 
 
 class ZoneFeatures(FeatureBlock):
-    """Bed descriptors. Numeric soil and plant parameters let one forest serve several beds;
-    the keys are kept as categories for inspection."""
+    """Bed descriptors, so one forest can serve several beds."""
 
     group = "zone"
 
@@ -184,15 +177,7 @@ class ZoneFeatures(FeatureBlock):
 
 
 class WaterBalanceFeatures(FeatureBlock):
-    """Physics prior: a one-bucket FAO-56 projection of θ_rz with the forecast rain and crop water
-    use. The forest then learns the correction (interception, runoff, probe bias, layering).
-
-        θ* = θ_rz + (P − Kc·ET₀) / (1000 Z_r)
-        θ_bucket = θ_FC + (θ* − θ_FC) · exp(−h / τ)   when θ* > θ_FC (free drainage)
-                 = max(θ*, θ_WP)                       otherwise
-
-    τ = 48 h fits the Darrington training split best (MAE at +48 h 0.0104 against 0.0160 for
-    persistence; τ = 24 h gives 0.0133, 96 h 0.0125)."""
+    """One-bucket FAO-56 projection of θ_rz: θ + (P − Kc·ET₀) / (1000 Z_r), draining above θ_FC (τ = 48 h)."""
 
     group = "water_balance"
 
@@ -207,7 +192,7 @@ class WaterBalanceFeatures(FeatureBlock):
         w, fc, soil = ctx.weather, ctx.forecast, ctx.zone.soil
         out = {}
 
-        # one projection per horizon, draining what lands above field capacity
+        # one projection per horizon
         for h in self.horizons_h:
             etc = ctx.kc * fc.window(w.forecast_et0_mm, h)
             projected = ctx.theta_rz + (fc.window(w.forecast_rain_mm, h) - etc) / (1000.0 * ctx.root_depth_m)
@@ -225,11 +210,7 @@ DEFAULT_BLOCKS: tuple[FeatureBlock, ...] = (
 
 
 class TargetBuilder:
-    """Root-zone moisture h hours ahead, assuming no irrigation.
-
-    Rows whose horizon contains a valve opening are masked: that future is not the one the forest
-    is asked about. Both the level θ(t+h) and the change θ(t+h) − θ(t) are written; the change is
-    usually easier to learn and the level is recovered by adding θ_rz back."""
+    """θ_rz and its change h hours ahead, masked when the valve opens inside the horizon."""
 
     def __init__(self, horizons_h: tuple[int, ...] = (6, 24, 48)):
 
@@ -260,5 +241,5 @@ class TargetBuilder:
 
     @staticmethod
     def irrigation_seconds(log: IrrigationLog, index: pd.DatetimeIndex) -> pd.Series:
-        """Valve-open seconds per hour; zero everywhere for an empty log."""
+        """valve-open seconds per hour; zero for an empty log"""
         return log.seconds_per_hour(index) if len(log) else pd.Series(0.0, index=index)

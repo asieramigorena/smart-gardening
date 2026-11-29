@@ -6,8 +6,8 @@ Written by Diego Revilla on 29-11-2026
 Copyright University of Deusto
 """
 
-from .open_meteo import OpenMeteoDataset, OpenMeteoError
+from .open_meteo import OpenMeteoDataset
 from .uscrn import UscrnDataset
 from .utils import HTTPUtils
 
-__all__ = ["HTTPUtils", "OpenMeteoDataset", "OpenMeteoError", "UscrnDataset"]
+__all__ = ["HTTPUtils", "OpenMeteoDataset", "UscrnDataset"]

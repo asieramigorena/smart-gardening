@@ -1,7 +1,6 @@
 """
 config.py
-Loads the garden description (ML/config/garden.toml) into Zone objects and
-tells the training pipeline where each zone's hourly data lives.
+Loads ML/config/garden.toml into zones, and where each zone's hourly data lives.
 
 Written by Diego Revilla on 12-11-2026
 Copyright University of Deusto
@@ -26,8 +25,9 @@ from .zone import GeoPoint, IrrigationMethod, IrrigationSystem, ProbeArray, Soil
 
 DEFAULT_CONFIG = Paths.GARDEN_CONFIG
 
+
 class ForecastVariable(StrEnum):
-    """Open-Meteo forecast variables the pipeline reads (columns fc_<variable>_lead<N>d)."""
+    """Open-Meteo forecast variables the pipeline reads."""
 
     RAIN = "precipitation"
     RAIN_PROBABILITY = "precipitation_probability"
@@ -37,8 +37,7 @@ class ForecastVariable(StrEnum):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WeatherChannels:
-    """Column names of the weather inputs in a zone's hourly table. Observed values cover the hour
-    ending at the timestamp; forecasts follow the ``<prefix><variable>_lead<N>d`` convention."""
+    """Column names of the weather inputs in a zone's hourly table."""
 
     rain_mm: str
     et0_mm: str
@@ -68,7 +67,7 @@ class Garden(Mapping[str, Zone]):
 
     def __getitem__(self, key: str) -> Zone:
 
-        # name the known zones, so a typo is easy to spot
+        # name the known zones in the error
         if key not in self._zones:
             raise ConfigError(str(self.source), f"no zone {key!r}; zones: {', '.join(self._zones)}")
 
@@ -82,7 +81,7 @@ class Garden(Mapping[str, Zone]):
 
     def binding(self, key: str) -> DataBinding:
 
-        # unknown zones raise in __getitem__; known ones need a [zones.<key>.data] table
+        # unknown zones raise; known ones need a data table
         if self[key] and key not in self._bindings:
             raise ConfigError(str(self.source), f"zone {key!r} has no [zones.{key}.data] table")
 
@@ -97,8 +96,7 @@ class Garden(Mapping[str, Zone]):
 
 
 class ConfigReader:
-    """Turns the TOML document into validated domain objects. Every error names the zone and
-    field so a typo is easy to find."""
+    """Turns the TOML document into validated zones; errors name the zone and field."""
 
     SCHEMA_VERSION = 1
     DEFAULT_ROLE = ZoneRole.DEPLOYMENT
@@ -154,14 +152,14 @@ class ConfigReader:
         except tomllib.TOMLDecodeError as exc:
             raise ConfigError(str(self.path), f"invalid TOML: {exc}") from None
 
-        # an old file would be read with the wrong meaning
+        # only the current schema is understood
         if doc.get(k.SCHEMA_VERSION) != self.SCHEMA_VERSION:
             raise self.fail(k.SCHEMA_VERSION, f"expected {self.SCHEMA_VERSION}, got {doc.get(k.SCHEMA_VERSION)!r}")
 
         defaults = doc.get(k.DEFAULTS, {})
         zones, bindings = {}, {}
 
-        # every zone inherits the defaults; errors are re-raised with the zone's path
+        # every zone inherits the defaults
         for key, spec in doc.get(k.ZONES, {}).items():
             where = f"{k.ZONES}.{key}"
 
@@ -184,7 +182,7 @@ class ConfigReader:
     @staticmethod
     def _require(spec: Mapping[str, Any], name: str, where: str):
 
-        # KeyError carries the full path of the missing field
+        # the error carries the field's full path
         if name not in spec:
             raise KeyError(f"missing {where}.{name}")
 

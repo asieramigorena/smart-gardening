@@ -1,12 +1,7 @@
 """
 catalogue.py
-Reference soils and plants, read from garden/metadata. Zones refer to these by key, so every
-bed that says "sandy_loam" or "tomato" gets exactly the same parameters.
-
-Soil limits are the midpoints of the ranges in FAO-56 table 19; saturation and saturated
-conductivity are from Rawls, Brakensiek & Saxton (1982); intake rates are the basic infiltration
-rates of FAO Irrigation Water Management manual 2. Crop values are from FAO-56 tables 11 (stage
-lengths, spring planting in a temperate climate), 12 (Kc) and 22 (root depth, p).
+Reference soils and plants, read from garden/metadata (sources: FAO-56 tables 11, 12, 19 and 22;
+Rawls, Brakensiek & Saxton 1982; FAO Irrigation Water Management manual 2).
 
 Written by Diego Revilla on 12-11-2026
 Copyright University of Deusto
@@ -34,13 +29,13 @@ T = TypeVar("T", bound=Keyed)
 class Catalogue(Mapping[str, T], Generic[T]):
     """Read-only registry of domain objects indexed by their ``key``."""
 
-    NOTE_PREFIX = "_"       # metadata fields for humans only, such as "_note"
+    NOTE_PREFIX = "_"
 
     def __init__(self, kind: str, items: list[T]):
         self.kind = kind
         self._items: dict[str, T] = {}
 
-        # keys must be unique, or a zone could silently get the wrong parameters
+        # keys must be unique
         for item in items:
             if item.key in self._items:
                 raise ValueError(f"duplicate {kind} key {item.key!r}")
@@ -63,17 +58,19 @@ class Catalogue(Mapping[str, T], Generic[T]):
 
     @classmethod
     def _fields(cls, entry: dict) -> dict:
+        """the entry without its human-only fields, such as _note"""
         return {k: v for k, v in entry.items() if not k.startswith(cls.NOTE_PREFIX)}
 
     @classmethod
     def soils(cls) -> Catalogue[Soil]:
-        """The soil catalogue (metadata/soils.json)."""
+        """the soil catalogue"""
         table = Metadata.load(__file__, "soils")
+
         return cls("soil", [Soil(**{"source": table["default_source"], **cls._fields(e)}) for e in table["soils"]])
 
     @classmethod
     def plants(cls) -> Catalogue[Plant]:
-        """The plant catalogue (metadata/plants.json)."""
+        """the plant catalogue"""
         table = Metadata.load(__file__, "plants")
         plants = []
 

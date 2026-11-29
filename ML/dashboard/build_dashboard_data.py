@@ -64,7 +64,7 @@ class DashboardData:
         forecasts = [c for c in issued.columns if c.rsplit(self.LEAD_SEPARATOR, 1)[0] in WEATHER["forecast_variables"]]
         observed = observed.dropna(how="all").loc[:self.now]
 
-        return observed.join(issued[forecasts].add_prefix(OpenMeteoDataset.FORECAST_PREFIX), how="left")
+        return observed.join(issued[forecasts].add_prefix(OpenMeteoDataset().forecast_prefix), how="left")
 
     @staticmethod
     def darrington_series() -> pd.DataFrame:

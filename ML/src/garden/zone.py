@@ -1,15 +1,8 @@
 """
 zone.py
-An irrigation zone: one bed behind one valve, with its soil, its planting,
-its probes and its water supply. This is the unit the forest predicts for and
-the behavior tree acts on.
+An irrigation zone: one bed behind one valve, with its soil, planting, probes and water supply.
 
-Valve time for a refill (ML/docs/README.md):
-
-    t = λ · 1000 · (θ_FC − θ) · Z_r · A / (E_a · Q)         [h]
-
-1000 (θ_FC − θ) Z_r is the deficit in mm; mm × m² = litres; dividing by the
-delivered flow E_a·Q (L/h) gives hours.
+    t = λ · 1000 · (θ_FC − θ) · Z_r · A / (E_a · Q)         [h]   valve time for a refill
 
 Written by Diego Revilla on 12-11-2026
 Copyright University of Deusto
@@ -33,8 +26,8 @@ from .soil import Soil
 
 
 class ZoneRole(StrEnum):
-    TRAINING = "training"      # a monitored, unirrigated reference site that supplies training data
-    DEPLOYMENT = "deployment"  # a bed the controller actually waters
+    TRAINING = "training"
+    DEPLOYMENT = "deployment"
 
 
 class IrrigationMethod(StrEnum):
@@ -45,7 +38,7 @@ class IrrigationMethod(StrEnum):
 
     @property
     def typical_efficiency(self) -> float:
-        """Application efficiency E_a (metadata/irrigation_methods.json)."""
+        """application efficiency E_a of the method"""
         return Metadata.load(__file__, "irrigation_methods")["application_efficiency"][self.value]
 
 
@@ -56,14 +49,14 @@ class GeoPoint:
 
     def __post_init__(self) -> None:
 
-        # coordinates outside the globe are a swapped or mistyped pair
+        # outside the globe: a swapped or mistyped pair
         if not (-90 <= self.latitude <= 90 and -180 <= self.longitude <= 180):
             raise ValidationError("GeoPoint", f"invalid coordinates ({self.latitude}, {self.longitude})")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class IrrigationSystem:
-    """Valve plus emitters. Flow is constant, so water = open time × flow."""
+    """Valve plus emitters at a constant flow: water = open time × flow."""
 
     method: IrrigationMethod
     flow_l_h: float
@@ -73,7 +66,6 @@ class IrrigationSystem:
 
     def __post_init__(self) -> None:
 
-        # flow is a divisor in every valve-time computation
         if self.flow_l_h <= 0:
             raise ValidationError("IrrigationSystem", "flow must be positive")
 
@@ -85,14 +77,13 @@ class IrrigationSystem:
             raise ValidationError("IrrigationSystem", f"application efficiency must be in {list(self.EFFICIENCY_LIMITS)}")
 
     def application_rate_mm_h(self, area_m2: float) -> float:
-        """Water depth delivered per hour over the bed (L/h ÷ m² = mm/h)."""
+        """water depth delivered per hour over the bed (mm/h)"""
         return self.flow_l_h / area_m2
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SoilProbe:
-    """One moisture sensor. ``channel`` names its reading in the hourly data; ``temperature_channel``
-    (optional) is the soil temperature at the same depth, used to mask frozen-soil readings."""
+    """One moisture sensor, with an optional soil temperature at the same depth."""
 
     depth_cm: float
     channel: str
@@ -101,6 +92,7 @@ class SoilProbe:
     MAX_DEPTH_CM = 300
 
     def __post_init__(self) -> None:
+
         if not 0 < self.depth_cm <= self.MAX_DEPTH_CM:
             raise ValidationError("SoilProbe", f"depth must be in (0, {self.MAX_DEPTH_CM}] cm, got {self.depth_cm}")
 
@@ -110,12 +102,7 @@ class SoilProbe:
 
 
 class ProbeArray:
-    """The probes of one zone, ordered by depth.
-
-    Each probe represents the soil layer from halfway to the probe above to halfway to the probe
-    below (the shallowest from the surface, the deepest downwards without limit). Root-zone moisture
-    is the thickness-weighted mean of the layers inside the root depth.
-    """
+    """The probes of one zone by depth; each stands for the layer halfway to its neighbours."""
 
     ROOT_ZONE_COLUMN = "theta_rz"
 
@@ -123,11 +110,10 @@ class ProbeArray:
         self._probes = tuple(sorted(probes, key=lambda p: p.depth_cm))
         depths = [p.depth_cm for p in self._probes]
 
-        # a zone without probes cannot be observed
         if not self._probes:
             raise ValidationError("ProbeArray", "a zone needs at least one moisture probe")
 
-        # two probes at one depth would make the layers overlap
+        # two probes at one depth would overlap
         if len(set(depths)) != len(depths):
             raise ValidationError("ProbeArray", f"duplicate probe depths {depths}")
 
@@ -147,16 +133,16 @@ class ProbeArray:
         return [p.channel for p in self._probes]
 
     def layer_weights(self, root_depth_m) -> np.ndarray:
-        """Weights (n_times × n_probes) summing to 1 per row."""
+        """weights (n_times × n_probes) summing to 1 per row"""
         zr = np.atleast_1d(np.asarray(root_depth_m, dtype=float))[:, None]
+
         return np.clip(np.minimum(self._bottoms, zr) - self._tops, 0.0, None) / zr
 
     def root_zone_theta(self, readings: pd.DataFrame, root_depth_m, *, min_weight: float = 0.6) -> pd.Series:
-        """Root-zone moisture from per-probe readings (columns = channels). A missing probe's weight
-        is shared among the others; below ``min_weight`` of coverage the result is NaN."""
+        """thickness-weighted θ of the root zone; NaN when the probes left cover under min_weight"""
         missing = [c for c in self.channels if c not in readings]
 
-        # every probe needs its column, even if all its values are NaN
+        # every probe needs its column, even if empty
         if missing:
             raise DataError(f"probe channels not in data: {missing}")
 
@@ -169,6 +155,7 @@ class ProbeArray:
             theta = np.nansum(values * weights, axis=1) / covered
 
         theta[covered < min_weight] = np.nan
+
         return pd.Series(theta, index=readings.index, name=self.ROOT_ZONE_COLUMN)
 
     def to_list(self) -> list[dict]:
@@ -186,7 +173,7 @@ class IrrigationEvent:
 
 
 class IrrigationLog:
-    """Valve openings of one zone (UTC). Empty for unirrigated training sites."""
+    """Valve openings of one zone (UTC); empty for training sites."""
 
     def __init__(self, events: Iterable[IrrigationEvent] = ()):
         self._events = sorted(events, key=lambda e: e.start)
@@ -203,11 +190,11 @@ class IrrigationLog:
 
     @classmethod
     def from_frame(cls, frame: pd.DataFrame) -> IrrigationLog:
-        """From a table with columns ``start`` (UTC) and ``duration_s``."""
+        """from a table with columns start (UTC) and duration_s"""
         return cls(IrrigationEvent(pd.Timestamp(r.start), float(r.duration_s)) for r in frame.itertuples())
 
     def seconds_per_hour(self, index: pd.DatetimeIndex) -> pd.Series:
-        """Valve-open seconds within each hour ending at the index timestamp."""
+        """valve-open seconds within each hour ending at the index timestamp"""
         out = pd.Series(0.0, index=index)
         one_hour = pd.Timedelta(hours=1)
 
@@ -240,7 +227,7 @@ class Zone:
     planting: Planting
     probes: ProbeArray
     irrigation: IrrigationSystem | None = None
-    soil_depth_m: float | None = None  # raised bed or hardpan: roots cannot go deeper
+    soil_depth_m: float | None = None
     notes: str = ""
     tz: ZoneInfo = field(init=False, repr=False, compare=False)
 
@@ -272,24 +259,27 @@ class Zone:
         return self.planting.days_since_planting(times.tz_convert(self.tz))
 
     def root_depth_m(self, times: pd.DatetimeIndex) -> np.ndarray:
+        """root depth, capped by the bed's soil depth"""
         depth = self.plant.root_depth_m(np.clip(self.days_since_planting(times), 0, None))
+
         return depth if self.soil_depth_m is None else np.minimum(depth, self.soil_depth_m)
 
     def crop_coefficient(self, times: pd.DatetimeIndex) -> np.ndarray:
         return self.plant.crop_coefficient(np.clip(self.days_since_planting(times), 0, None))
 
     def theta_refill(self, times: pd.DatetimeIndex, etc_mm_day=None) -> np.ndarray:
-        """Lower edge of the success band; with ``etc_mm_day``, p is corrected for evaporative demand."""
+        """lower edge of the success band, corrected for demand when ETc is given"""
         p = (self.plant.adjusted_depletion_fraction(etc_mm_day) if etc_mm_day is not None
              else np.full(len(times), self.plant.depletion_fraction))
+
         return self.soil.theta_refill(p)
 
     def deficit_mm(self, theta, root_depth_m) -> np.ndarray:
-        """Water needed to bring the root zone back to field capacity (mm)."""
+        """water needed to bring the root zone back to field capacity (mm)"""
         return np.clip(1000.0 * (self.soil.theta_fc - np.asarray(theta, dtype=float)) * root_depth_m, 0, None)
 
     def needs_pulsing(self) -> bool:
-        """True when the emitters deliver faster than the soil can absorb."""
+        """true when the emitters deliver faster than the soil absorbs"""
         return (self.irrigation is not None
                 and self.irrigation.application_rate_mm_h(self.area_m2) > self.soil.intake_rate_mm_h)
 

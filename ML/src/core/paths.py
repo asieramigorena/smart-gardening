@@ -16,14 +16,10 @@ class Paths:
 
     REPO = Path(__file__).resolve().parents[3]
     ENV_FILE = REPO / ".env"
-
-    # Configuration and code
     ML = REPO / "ML"
     CONFIG = ML / "config"
     GARDEN_CONFIG = CONFIG / "garden.toml"
     CONFIG_FILE = CONFIG / "config.toml"
-
-    # Data, built by the pipeline
     DATA = REPO / "data"
     RAW = DATA / "raw"
     RAW_OPEN_METEO = RAW / "open_meteo"

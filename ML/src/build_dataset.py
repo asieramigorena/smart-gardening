@@ -39,12 +39,12 @@ class StationTableBuilder:
         station_df = UscrnDataset().load(self.station, self.years)
         lat, lon = station_df.attrs["latitude"], station_df.attrs["longitude"]
         start, end = station_df.index.min().date(), station_df.index.max().date()
-        table = station_df.join(weather.observed(lat, lon, start, end).add_prefix(weather.OBSERVED_PREFIX), how="left")
+        table = station_df.join(weather.observed(lat, lon, start, end).add_prefix(weather.observed_prefix), how="left")
         forecast_start = max(pd.Timestamp(start), pd.Timestamp(self.FIRST_FORECAST_YEAR, 1, 1)).date()
 
         # archived forecasts only exist from FIRST_FORECAST_YEAR on
         if forecast_start <= end:
-            issued = weather.forecast_as_issued(lat, lon, forecast_start, end).add_prefix(weather.FORECAST_PREFIX)
+            issued = weather.forecast_as_issued(lat, lon, forecast_start, end).add_prefix(weather.forecast_prefix)
             table = table.join(issued, how="left")
 
         table.attrs = station_df.attrs

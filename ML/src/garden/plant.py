@@ -1,7 +1,6 @@
 """
 plant.py
-Crop water-use parameters (FAO-56 single crop coefficient method) and the
-planting that places a crop in time.
+Crop water use (FAO-56 single crop coefficient) and the planting that places a crop in time.
 
     ETc = Kc · ET₀                          crop water use (mm)
     Kc  follows the four-stage curve: flat at Kc_ini, linear rise during
@@ -31,7 +30,7 @@ class GrowthStage(StrEnum):
     DEVELOPMENT = "development"
     MID = "mid"
     LATE = "late"
-    FINISHED = "finished"  # after harvest (annuals) or end of season (perennials)
+    FINISHED = "finished"
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,7 +44,7 @@ class StageLengths:
 
     def __post_init__(self) -> None:
 
-        # a stage can be skipped, but the season cannot be empty
+        # a stage can be skipped, but not the whole season
         if min(self.initial, self.development, self.mid, self.late) < 0 or self.total == 0:
             raise ValidationError("StageLengths", f"stage lengths must be non-negative and not all zero: {self}")
 
@@ -55,10 +54,11 @@ class StageLengths:
 
     @property
     def boundaries(self) -> tuple[int, int, int, int]:
-        """Day on which development, mid, late and the end begin."""
+        """day on which development, mid, late and the end begin"""
         development = self.initial
         mid = development + self.development
         late = mid + self.mid
+
         return development, mid, late, late + self.late
 
 
@@ -72,16 +72,14 @@ class CropCoefficients:
 
     def __post_init__(self) -> None:
 
-        # FAO-56 Kc values never exceed about 1.2; anything above MAX is a typo
+        # FAO-56 values stay near 1.2: anything above MAX is a typo
         if not all(0.0 < k <= self.MAX for k in (self.initial, self.mid, self.end)):
             raise ValidationError("CropCoefficients", f"Kc values must be in (0, {self.MAX}]: {self}")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Plant:
-    """One crop's water-use profile (FAO-56 tables 11, 12 and 22 unless ``source`` says otherwise).
-    Adjust Kc_mid and Kc_end for climate (FAO-56 eq. 62) if humidity or wind differ much from
-    RH_min 45 %, u₂ 2 m/s. Every method takes a day (or an array of days) since sowing / season start."""
+    """One crop's water-use profile; every method takes days since sowing or season start."""
 
     key: str
     name: str
@@ -111,24 +109,27 @@ class Plant:
 
     def stage(self, day) -> np.ndarray:
         labels = np.array([s.value for s in GrowthStage])
+
         return labels[np.searchsorted(self.stages.boundaries, np.asarray(day, dtype=float), side="right")]
 
     def crop_coefficient(self, day) -> np.ndarray:
         development, mid, late, end = self.stages.boundaries
         kc = self.kc
+
         return np.interp(day, [0, development, mid, late, end], [kc.initial, kc.initial, kc.mid, kc.mid, kc.end])
 
     def root_depth_m(self, day) -> np.ndarray:
 
-        # perennials keep their full root system all year
+        # perennials keep their full roots all year
         if self.perennial:
             return np.full(np.shape(day), self.root_depth_max_m, dtype=float)
 
         return np.interp(day, [0, self.stages.boundaries[1]], [self.root_depth_min_m, self.root_depth_max_m])
 
     def adjusted_depletion_fraction(self, etc_mm_day) -> np.ndarray:
-        """p corrected for the evaporative demand: plants stress earlier on hot days."""
+        """p corrected for demand: plants stress earlier on hot days"""
         p = self.depletion_fraction + self.DEPLETION_PER_MM * (self.REFERENCE_ETC_MM_DAY - np.asarray(etc_mm_day, dtype=float))
+
         return np.clip(p, *self.ADJUSTED_DEPLETION_LIMITS)
 
     def to_dict(self) -> dict:
@@ -140,8 +141,7 @@ class Plant:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Planting:
-    """A plant placed in time. Annual crops count days from ``sown_on``; perennials (turf,
-    strawberries) restart their stage curve every year on ``season_start`` (month, day)."""
+    """A plant placed in time: annuals count from ``sown_on``, perennials restart on ``season_start``."""
 
     plant: Plant
     sown_on: date | None = None
@@ -158,7 +158,7 @@ class Planting:
             raise ValidationError(f"Planting of {self.plant.key!r}", "annual crops need sown_on")
 
     def days_since_planting(self, times: pd.DatetimeIndex) -> np.ndarray:
-        """Fractional days at each timestamp (local calendar for perennials). Negative before sowing."""
+        """fractional days at each timestamp, negative before sowing"""
         one_day = pd.Timedelta(days=1)
 
         # annuals count from one fixed date

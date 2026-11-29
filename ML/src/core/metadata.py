@@ -28,6 +28,5 @@ class Metadata:
     @staticmethod
     @cache
     def _read(path: Path) -> Any:
-
-        # Tables are read once per process; callers must not mutate them
+        """read once per process: callers must not mutate the tables"""
         return json.loads(path.read_text(encoding="utf-8"))

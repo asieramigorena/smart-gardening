@@ -16,7 +16,7 @@ class Split(StrEnum):
     TRAIN = "train"
     VALIDATION = "validation"
     TEST = "test"
-    EMBARGO = "embargo"     # rows whose target crosses a split boundary: in no split
+    EMBARGO = "embargo"
 
     @classmethod
     def usable(cls) -> tuple[Split, ...]:
@@ -24,8 +24,8 @@ class Split(StrEnum):
 
 
 class TargetKind(StrEnum):
-    THETA = "theta"         # θ_rz(t + h)
-    DTHETA = "dtheta"       # θ_rz(t + h) − θ_rz(t)
+    THETA = "theta"
+    DTHETA = "dtheta"
 
 
 class Aggregation(StrEnum):

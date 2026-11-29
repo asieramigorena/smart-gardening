@@ -1,9 +1,6 @@
 """
 quality.py
-Moisture-probe quality control (ML/docs/README.md §9). Each reading gets a
-bit mask of the problems found; flagged readings are removed before any
-feature or target is computed, and the masks are kept in the dataset so the
-behavior tree's health checks can be trained or tested on the same rules.
+Moisture-probe quality control (ML/docs/README.md §9): a bit mask of problems per reading.
 
 Written by Diego Revilla on 12-11-2026
 Copyright University of Deusto
@@ -23,20 +20,22 @@ from .columns import Columns
 
 
 class ProbeFlag(IntFlag):
+    """Problems found in one reading; frozen soil makes dielectric probes read falsely dry."""
+
     OK = 0
-    MISSING = 1        # no reading (dropout)
-    OUT_OF_RANGE = 2   # outside the physically possible range
-    STUCK = 4          # identical value for too long: frozen firmware or a dead sensor
-    SPIKE = 8          # one-hour excursion that immediately reverses
-    FROZEN_SOIL = 16   # soil temperature near 0 °C: dielectric probes read falsely dry
+    MISSING = 1
+    OUT_OF_RANGE = 2
+    STUCK = 4
+    SPIKE = 8
+    FROZEN_SOIL = 16
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class QualitySettings:
     theta_min: float = 0.0
     theta_max: float = 0.6
-    stuck_hours: int = 72           # the Darrington probes never repeat a value longer than 46 h
-    spike_threshold: float = 0.05   # m³/m³ jump out and back within one hour
+    stuck_hours: int = 72
+    spike_threshold: float = 0.05
     freezing_c: float = 0.5
 
 
@@ -59,7 +58,7 @@ class SensorQualityControl:
         }
         flags = np.zeros(len(theta), dtype=np.int16)
 
-        # frozen soil can only be told where the probe has a temperature channel
+        # frozen soil needs a temperature channel
         if probe.temperature_channel and probe.temperature_channel in frame:
             checks[ProbeFlag.FROZEN_SOIL] = frame[probe.temperature_channel] <= s.freezing_c
 
@@ -70,10 +69,10 @@ class SensorQualityControl:
         return pd.Series(flags, index=theta.index, name=Columns.qc(probe.label))
 
     def apply(self, frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-        """Returns (clean readings with flagged values as NaN, flag masks)."""
+        """clean readings (flagged values as NaN) and the flag masks"""
         clean, masks = {}, {}
 
-        # every probe is checked on its own
+        # every probe on its own
         for probe in self.zone.probes:
             flags = self.flags(frame, probe)
             clean[probe.channel] = frame[probe.channel].where(flags.to_numpy() == int(ProbeFlag.OK))
@@ -83,6 +82,6 @@ class SensorQualityControl:
 
     @staticmethod
     def summary(masks: pd.DataFrame) -> dict[str, dict[str, int]]:
-        """Hours carrying each flag, per probe. int(flag): pandas would iterate an IntFlag member."""
+        """hours carrying each flag, per probe"""
         return {col: {flag.name.lower(): int(((masks[col].to_numpy() & int(flag)) > 0).sum()) for flag in ProbeFlag if flag}
                 for col in masks}

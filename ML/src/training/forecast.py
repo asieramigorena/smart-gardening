@@ -1,18 +1,11 @@
 """
 forecast.py
-What the forecast said, as it was known at decision time.
+What the forecast said, as it was known at decision time. The forecast for hour t + k is
+only usable from the lead
 
-The hourly table stores archived forecasts as ``<prefix><var>_lead<N>d``: the
-value for hour T from a model run with a lead time of at least 24·N hours,
-so that run started no later than T − 24·N h. At decision time t the
-forecast for hour t + k is therefore only usable from a lead
+    N(k) = ceil((k + lag) / 24)       (columns <prefix><var>_lead<N>d)
 
-    N(k) = ceil((k + lag) / 24)
-
-where ``lag`` is how long after its start a run becomes available. Reading
-any shorter lead would use a forecast that did not exist yet (leakage). This
-class is the only place that turns lead columns into features, and it
-refuses horizons the stored leads cannot cover.
+where lag is how long after its start a run becomes available; any shorter lead is leakage.
 
 Written by Diego Revilla on 12-11-2026
 Copyright University of Deusto
@@ -37,7 +30,7 @@ class LeakageError(DataError):
 
 
 class ForecastView:
-    """Forecast columns read without leakage: each hour ahead from the shortest lead issued in time."""
+    """Forecast lead columns read without leakage."""
 
     DEFAULT_PREFIX = "fc_"
     HOURS_PER_LEAD = 24
@@ -61,7 +54,7 @@ class ForecastView:
                 self.leads.setdefault(m.group(1), set()).add(int(m.group(2)))
 
     def lead_for(self, variable: str, hours_ahead: int) -> int:
-        """Smallest stored lead (days) that was available ``hours_ahead`` early."""
+        """smallest stored lead (days) already issued hours_ahead before"""
 
         if hours_ahead < 1:
             raise ValueError("hours_ahead starts at 1 (the hour after the decision)")
@@ -72,7 +65,7 @@ class ForecastView:
         needed = math.ceil((hours_ahead + self.lag) / self.HOURS_PER_LEAD)
         usable = [n for n in sorted(self.leads[variable]) if n >= needed]
 
-        # a shorter lead would be a forecast issued after the decision
+        # a shorter lead would be issued after the decision
         if not usable:
             raise LeakageError(f"{variable} {hours_ahead} h ahead needs lead ≥ {needed} d; "
                                f"stored leads are {sorted(self.leads[variable])}")
@@ -80,17 +73,16 @@ class ForecastView:
         return usable[0]
 
     def max_horizon(self, variable: str) -> int:
-        """Longest window (hours) this variable can cover without leakage."""
+        """longest window (hours) the variable covers without leakage"""
         return self.HOURS_PER_LEAD * max(self.leads.get(variable, {0})) - self.lag
 
     def hour_ahead(self, variable: str, hours_ahead: int) -> pd.Series:
-        """At each t: the forecast for hour t + k, as known at t."""
+        """at each t, the forecast for hour t + k as known at t"""
         return self.frame[Columns.forecast(self.prefix, variable, self.lead_for(variable, hours_ahead))].shift(-hours_ahead)
 
     def window(self, variable: str, hours: int, how: Aggregation = Aggregation.SUM, *, start: int = 1,
                min_coverage: float = 0.9) -> pd.Series:
-        """Aggregate of hours t+start … t+hours. A sum over a partly missing window is scaled up to the
-        full window when at least ``min_coverage`` of its hours exist, and NaN otherwise."""
+        """aggregate of hours t+start … t+hours; partly missing windows are scaled up, or NaN under min_coverage"""
         block = np.column_stack([self.hour_ahead(variable, k).to_numpy() for k in range(start, hours + 1)])
 
         # all-NaN rows are expected at the edges of the record

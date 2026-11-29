@@ -9,3 +9,4 @@ PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
 [cache]
 # Relative to the repository root; under data/ so downloads stay git-ignored
 USCRN_CACHE_DIR = "data/raw/uscrn"
+OPEN_METEO_CACHE_DIR = "data/raw/open_meteo/cache"
