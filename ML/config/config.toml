@@ -1,2 +1,4 @@
 [links]
-USCRN_link = "https://www.ncei.noaa.gov/pub/data/uscrn/products/hourly02/"
+USCRN_URL = "https://www.ncei.noaa.gov/pub/data/uscrn/products/hourly02/"
+USCRN_CACHE_DIR = "cache/uscrn"
+USCRN_META = "meta/uscrn"
