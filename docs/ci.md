@@ -13,6 +13,7 @@ than the automatic `GITHUB_TOKEN`, which is read-only.
 | `.github/workflows/python.yml` | `Python / contracts` | `docs/contracts/` changed | Runs `docs/contracts/test_contracts.py` (unittest + jsonschema): the message schemas are valid draft 2020-12, valid examples pass and invalid ones fail. |
 | `.github/workflows/python.yml` | `Python / ingest` | `DB/`, `tools/` or `docs/contracts/` changed | Unit tests (unittest) of the ingestion service (`DB/ingest/tests`, SQS and PostgreSQL mocked), of the simulator (`tools/simulator`) and of the end-to-end check (`tools/e2e_check`, AWS and PostgreSQL mocked). |
 | `.github/workflows/python.yml` | `Python / node` | `node/` or `docs/contracts/` changed | Unit tests (unittest) of the Raspberry Pi node (`node/tests`): config, readings message against the contract, sensor failures and DHT11 decoding. No hardware and no network needed. |
+| `.github/workflows/python.yml` | `Python / ml` | `ML/` or `docs/contracts/` changed | Unit tests (unittest) of the ML code (`ML/tests`): garden model, training set, behavior tree controller (its command limits come from `docs/contracts/commands.schema.json`) and bucket forecaster. No network and no secrets needed; the dashboard inference tests are skipped because they need `data/dashboard/app`, which is built from downloaded data. |
 | `.github/workflows/infra.yml` | `Infra / terraform` | `infra/` changed | `terraform fmt -check`, then `terraform init -backend=false`, `terraform validate` and `tflint` in each root module (`infra/bootstrap`, `infra/main`). |
 
 `.github/dependabot.yml` opens a weekly PR against `dev` to update the actions used by the workflows.
@@ -26,9 +27,10 @@ Configure these as required status checks in the branch protection rules of `dev
 - `Python / contracts`
 - `Python / ingest`
 - `Python / node`
+- `Python / ml`
 - `Infra / terraform`
 
-All six can be required even though the Python and Infra jobs only run on some PRs (see below).
+All seven can be required even though the Python and Infra jobs only run on some PRs (see below).
 
 ## Design decisions
 
@@ -62,6 +64,7 @@ break CI without a code change:
 | Ingestion dependencies (boto3, psycopg, jsonschema) | see file | `DB/ingest/requirements.txt` |
 | End-to-end check dependencies (same versions as the ingestion service) | see file | `tools/e2e_check/requirements.txt` |
 | Node dependencies (installed with `--no-deps`, as on the Pi) | see file | `node/requirements.txt` |
+| ML dependencies (not pinned yet) | see file | `ML/requirements.txt` |
 | Terraform | 1.17.2 | `infra/mise.toml` |
 | TFLint | 0.66.0 (+ AWS ruleset 0.50.0) | `infra/mise.toml` (ruleset: `infra/.tflint.hcl`) |
 | mise | 2026.11.0 | `infra.yml` |
@@ -98,6 +101,10 @@ python -m unittest discover -s tools/e2e_check
 # Node tests (in a virtualenv; --no-deps as on the Pi, see node/setup.sh)
 pip install --no-deps -r node/requirements.txt
 PYTHONPATH=node/src python -m unittest discover -s node/tests -t node
+
+# ML tests (in a virtualenv; same as ML/run.sh test and ./dev.sh test ml)
+pip install -r ML/requirements.txt
+python -m unittest discover -s ML/tests
 
 # Terraform (versions from infra/mise.toml; run `mise install` once)
 cd infra

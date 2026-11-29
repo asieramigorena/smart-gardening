@@ -1,9 +1,9 @@
 name: Python
 
 # No `paths` filter on the triggers: a workflow skipped by `paths` never reports a status,
-# which would block PRs if `Python / lint`, `Python / contracts`, `Python / ingest` or
-# `Python / node` is a required check. The `changes` job decides instead, and a skipped job
-# counts as passed.
+# which would block PRs if `Python / lint`, `Python / contracts`, `Python / ingest`,
+# `Python / node` or `Python / ml` is a required check. The `changes` job decides instead, and a
+# skipped job counts as passed.
 on:
   pull_request:
     branches: [dev, main]
@@ -30,6 +30,7 @@ jobs:
       contracts: ${{ steps.filter.outputs.contracts }}
       ingest: ${{ steps.filter.outputs.ingest }}
       node: ${{ steps.filter.outputs.node }}
+      ml: ${{ steps.filter.outputs.ml }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,6 +64,11 @@ jobs:
             # The node validates its readings against the contract schemas before sending.
             node:
               - "node/**"
+              - "docs/contracts/**"
+              - ".github/workflows/python.yml"
+            # The controller reads its command limits from docs/contracts/commands.schema.json.
+            ml:
+              - "ML/**"
               - "docs/contracts/**"
               - ".github/workflows/python.yml"
 
@@ -176,3 +182,31 @@ jobs:
         run: python -m unittest discover -s node/tests -t node -v
         env:
           PYTHONPATH: node/src
+
+  ml:
+    name: ml
+    needs: changes
+    if: needs.changes.outputs.ml == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: ML/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r ML/requirements.txt
+
+      # Same command as ML/run.sh test and ./dev.sh test ml: each test adds ML/src to sys.path itself.
+      # No network and no secrets: the tests build their data in memory. The dashboard inference tests
+      # are skipped, as they need data/dashboard/app, which is built from downloaded data.
+      - name: Test ML
+        run: python -m unittest discover -s ML/tests -v
