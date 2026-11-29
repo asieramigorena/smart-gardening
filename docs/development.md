@@ -1,13 +1,11 @@
 # Development environment
 
-One-time setup, then everything runs from VS Code (tasks and debug configurations) or from the
-same scripts in a terminal. Needs [uv](https://docs.astral.sh/uv/) and, for the local services,
-Docker.
+One-time setup, then everything runs from the scripts below in a terminal. Needs
+[uv](https://docs.astral.sh/uv/) and, for the local services, Docker.
 
 ```sh
 ./dev.sh setup     # .venv, node/.venv, .env, pre-commit hooks
 ./dev.sh doctor    # what is installed, built and running
-code .             # accept the recommended extensions
 ```
 
 ## Repository map
@@ -31,8 +29,8 @@ code .             # accept the recommended extensions
 | `node/.venv` | 3.11 | `node/requirements.txt` with `--no-deps`, as on the Pi | node tests |
 | uv-managed, per suite | 3.11 | each component's pinned requirements | `./dev.sh test` (same versions as CI) |
 
-`.venv` resolves every import in the editor (`python.analysis.extraPaths` lists each component's
-import root). The tests still run each component in its own CI-identical environment, so
+`.venv` resolves every import in the editor once the editor knows each component's import root
+(see [Editor](#editor)). The tests still run each component in its own CI-identical environment, so
 "passes locally" means "passes in CI".
 
 ## Commands
@@ -50,22 +48,21 @@ import root). The tests still run each component in its own CI-identical environ
 Terraform, TFLint and gitleaks are optional locally: `ci` skips them with a notice when missing
 (`cd infra && mise install`, `brew install gitleaks`).
 
-## VS Code
+## Editor
 
-| Where | What |
-|---|---|
-| Testing panel | the ML suite (unittest) |
-| Run Task (`Cmd+Shift+B` = local CI) | every `dev.sh` / `ML/run.sh` command: tests per suite, services, dashboard, pipeline, notebooks |
-| Run and Debug (F5) | current file; current test file (any component); dashboard server (opens the browser when ready, breakpoints in `inference.py` and `control/` hit per request); training-set and dataset builds; node, ingest and ML suites; simulator dry run; e2e check; attach to a local `debugpy` process or to the Pi through an SSH tunnel |
-| SQLTools | connection to the local dev database |
-| Notebooks | kernel = `.venv`; outputs are committed, so run them with `ML/run.sh baselines` / `replay` before committing |
+Editor configuration is personal and not committed (`.vscode/` is git-ignored). What the repository
+does provide applies to any editor: `ruff.toml` holds CI's lint rules, so an editor running ruff
+underlines exactly what CI would fail on, and `.editorconfig` keeps whitespace consistent.
 
-Editor rules: ruff underlines what CI would fail on; there is no format-on-save for Python (CI
-checks no style, and reformatting would rewrite teammates' code), but Terraform is formatted on
-save because CI runs `terraform fmt -check`. `.editorconfig` keeps whitespace consistent across
-editors. Type checking is off: on this code base Pylance's basic mode reports about 180 pandas and
-numpy stub false positives; the checks that catch real bugs (possibly unbound variables,
-redeclarations) are on.
+If you use VS Code, point the Python interpreter at `.venv/bin/python` and add each component's
+import root to `python.analysis.extraPaths`: `ML/src`, `ML/dashboard`, `node/src`, `DB/ingest`,
+`tools/simulator`, `tools/e2e_check`, `docs/contracts`. Suggestions that match CI: no
+format-on-save for Python (CI checks no style, and reformatting would rewrite teammates' code),
+but format Terraform on save because CI runs `terraform fmt -check` (see
+[infra/README.md](../infra/README.md#editor-setup-vs-code)). Pylance's basic type checking reports
+about 180 pandas and numpy stub false positives on this code base; turning it off and keeping
+`reportPossiblyUnbound` and `reportRedeclaration` as warnings keeps the checks that catch real bugs.
+Notebook outputs are committed, so run them with `ML/run.sh baselines` / `replay` before committing.
 
 ### Debugging the Pi
 
@@ -77,4 +74,5 @@ node/.venv/bin/python -m debugpy --listen 127.0.0.1:5678 --wait-for-client -m ga
 ssh -N -L 5678:127.0.0.1:5678 <pi-host>
 ```
 
-then F5 → "Attach: Raspberry Pi node (SSH tunnel)" and give the path of the clone on the Pi.
+then attach your debugger to `127.0.0.1:5678`, mapping your local clone to the path of the clone
+on the Pi (in VS Code: a `debugpy` attach configuration with `pathMappings`).

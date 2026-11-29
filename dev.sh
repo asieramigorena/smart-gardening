@@ -1,7 +1,7 @@
 #!/bin/bash
 # Developer launcher for the whole repository: environment setup, the CI checks run locally
 # with CI's exact versions, the local services, and the ML commands (ML/run.sh).
-# Run without arguments for the list of commands. VS Code's tasks call this script.
+# Run without arguments for the list of commands.
 #
 #   ./dev.sh setup          one-time: .venv, node/.venv, .env, git hooks
 #   ./dev.sh ci             everything CI checks, locally
@@ -149,7 +149,7 @@ cmd_setup() {
   have pre-commit || uv tool install -q pre-commit   # isolated, on PATH (~/.local/bin), as pipx would
   pre-commit install >/dev/null && ok "pre-commit hooks installed (gitleaks, terraform fmt)"
   echo
-  ok "done. Open the folder in VS Code and accept the recommended extensions."
+  ok "done. Next: ./dev.sh doctor"
 }
 
 cmd_doctor() {

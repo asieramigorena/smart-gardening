@@ -2,7 +2,7 @@
 
 ## Development setup
 
-For the full local environment (virtualenvs, local CI, Docker services, VS Code tasks and debugging),
+For the full local environment (virtualenvs, local CI, Docker services, debugging),
 see [docs/development.md](docs/development.md): `./dev.sh setup`, then `./dev.sh doctor`.
 
 Install the git hooks once after cloning (runs gitleaks and `terraform fmt` on every commit):
