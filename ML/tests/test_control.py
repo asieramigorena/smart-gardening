@@ -22,7 +22,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from control import (Action, Condition, ControllerSettings, IrrigationController, Observation,  # noqa: E402
-                     Quantiles, Selector, Sequence, Status, ThresholdController, rain_covers_deficit,
+                     Quantiles, Selector, Sequence, Status, rain_covers_deficit,
                      seconds_for_depth, split_into_pulses, to_commands)
 from garden import (PLANTS, SOILS, GeoPoint, IrrigationMethod, IrrigationSystem, Planting, ProbeArray,  # noqa: E402
                     SoilProbe, ValidationError, Zone, ZoneRole)
@@ -228,21 +228,10 @@ class FailsafeTest(ScenarioBase):
                             blind_deficit_mm=bb.raw_mm + 5)
         self.assertEqual(self.ctl.decide(again).rule, "sensor fault")
 
-    def test_explain_lists_the_path(self):
+    def test_trace_records_the_path(self):
         d = self.ctl.decide(self.observe(self.refill - 0.01, q10=self.refill - 0.02))
-        self.assertIn("refill λ", d.explain())
+        self.assertIn(("refill λ", "success"), d.trace)
         self.assertEqual(d.trace[-1], ("irrigation", "success"))
-
-
-class ThresholdControllerTest(unittest.TestCase):
-    def test_refills_below_refill_and_ignores_rain(self):
-        zone = lettuce_bed()
-        ctl = ThresholdController(zone)
-        refill = ctl.blackboard(Observation(time=NOON, theta_rz=0.2)).theta_refill
-        d = ctl.decide(Observation(time=NOON, theta_rz=refill - 0.01, rain_next_24h_mm=40.0, rain_prob_max_24h=100))
-        self.assertEqual(d.rule, "threshold refill")
-        self.assertEqual(ctl.decide(Observation(time=NOON, theta_rz=refill + 0.01)).rule, "no need")
-        self.assertEqual(ctl.decide(Observation(time=NOON, theta_rz=None)).rule, "sensor fault")
 
 
 class ControllerSetupTest(unittest.TestCase):

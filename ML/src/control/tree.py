@@ -48,14 +48,6 @@ class Node(ABC):
     @abstractmethod
     def _tick(self, bb: Any) -> Status: ...
 
-    def describe(self) -> dict:
-        """The tree's shape as nested dicts, for drawing it."""
-        out = {"name": self.name, "kind": type(self).__name__.lower()}
-        children = getattr(self, "children", ())
-        if children:
-            out["children"] = [c.describe() for c in children]
-        return out
-
     def __repr__(self) -> str:
         return f"{type(self).__name__}({self.name!r})"
 

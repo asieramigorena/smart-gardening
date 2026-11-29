@@ -1,7 +1,7 @@
 """
 test_dashboard.py
-The bucket forecaster shared by the season replay and the dashboard, and the
-dashboard's inference engine (the latter only when data/dashboard/app is built).
+The bucket forecaster that stands in for the forest, and the dashboard's
+inference engine (the latter only when data/dashboard/app is built).
 
     .venv/bin/python -m unittest discover -s ML/tests -k Forecaster -k Inference
 

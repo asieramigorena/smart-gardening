@@ -8,9 +8,6 @@ horizon (the spread the bucket baseline shows on real data).
     forecaster = BucketForecaster(zone.soil, q10_offsets={6: -0.004, 24: -0.009, 48: -0.014})
     predictions = forecaster.predict(theta, kc, root_depth_m, fc_rain={6: ..., 24: ...}, fc_et0={...})
 
-Used by the season replay and by the dashboard's controller tab, so both
-feed the behavior tree the same predictions.
-
 Written by Diego Revilla on 28-11-2026
 Copyright University of Deusto
 """

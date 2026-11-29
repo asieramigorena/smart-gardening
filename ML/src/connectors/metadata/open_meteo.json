@@ -1,0 +1,19 @@
+{
+  "observed_variables": [
+    "temperature_2m", "relative_humidity_2m", "wind_speed_10m", "surface_pressure",
+    "shortwave_radiation", "precipitation", "et0_fao_evapotranspiration"
+  ],
+  "forecast_variables": [
+    "precipitation", "precipitation_probability", "et0_fao_evapotranspiration",
+    "shortwave_radiation", "temperature_2m", "relative_humidity_2m", "wind_speed_10m"
+  ],
+  "grid_variables": [
+    "precipitation", "temperature_2m", "et0_fao_evapotranspiration",
+    "shortwave_radiation", "soil_moisture_9_to_27cm", "wind_speed_10m"
+  ],
+  "units": {"timezone": "GMT", "wind_speed_unit": "ms"},
+  "previous_run_suffix": "_previous_day",
+  "lead_suffix": "_lead",
+  "lead_unit": "d",
+  "elevation_batch": 100
+}

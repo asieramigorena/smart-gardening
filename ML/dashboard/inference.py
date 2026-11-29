@@ -37,16 +37,60 @@ import pandas as pd
 ML = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ML / "src"))
 
-from control import BucketForecaster, ControllerSettings, IrrigationController, Observation, ThresholdController  # noqa: E402
+from control import (Action, BucketForecaster, Condition, Controller, ControllerSettings,  # noqa: E402
+                     IrrigationController, Node, Observation, Selector, Sequence, sensors_unhealthy)
 from garden import (DEFAULT_CONFIG, DataError, Garden, IrrigationMethod, IrrigationSystem, ProbeArray,  # noqa: E402
                     SoilCalibration, SoilProbe, ValidationError, ZoneRole)
-from training import SensorQualityControl  # noqa: E402
+from training import SensorQualityControl, TrainingSet  # noqa: E402
 from training.forecast import ForecastView  # noqa: E402
 
 REPO = ML.parent
 HORIZONS = (6, 24, 48)
 PAST_H, AHEAD_H = 96, 72
 HYPOTHETICAL_DRIP = IrrigationSystem(method=IrrigationMethod.DRIP, flow_l_h=8.0)   # 1 m², 8 mm/h
+
+
+
+class ThresholdController(Controller):
+    """The README's baseline, shown next to the tree's decision: refill to
+    field capacity whenever θ < θ_refill, holding only on a sensor fault."""
+
+    def build(self) -> Node:
+        return Selector("threshold", [
+            Sequence("sensor fault", [Condition("sensors unhealthy", sensors_unhealthy),
+                                      Action("hold: sensor fault", lambda bb: bb.hold("sensor fault"))]),
+            Sequence("below refill", [
+                Condition("θ < θ_refill", lambda bb: bb.theta < bb.theta_refill),
+                Action("refill to θ_FC", lambda bb: bb.irrigate_mm("threshold refill", bb.planned_dose_mm(1.0)))]),
+            Action("hold", lambda bb: bb.hold("no need")),
+        ])
+
+
+def describe(node: Node) -> dict:
+    """The tree's shape as nested dicts, for the tab to draw."""
+    out = {"name": node.name, "kind": type(node).__name__.lower()}
+    children = getattr(node, "children", ())
+    if children:
+        out["children"] = [describe(c) for c in children]
+    return out
+
+
+def q10_offsets_from_training_set(directory: Path) -> dict[int, float] | None:
+    """Spread between the 10th percentile and the median of the bucket
+    projection's train-split errors, so the forecaster's uncertainty is the
+    measured one (the same numbers ML/notebooks/baselines.ipynb reports)."""
+    if not (directory / "manifest.json").exists():
+        return None
+    ts = TrainingSet.load(directory)
+    X, y = ts.X("train"), ts.y("train", kind="theta")
+    out = {}
+    for h in HORIZONS:
+        if f"y_theta_rz_{h}h" in y and f"theta_bucket_{h}h" in X:
+            r = (y[f"y_theta_rz_{h}h"] - X[f"theta_bucket_{h}h"]).dropna()
+            if not r.empty:
+                out[h] = min(float(r.quantile(0.1) - r.quantile(0.5)), 0.0)
+    return out or None
+
 
 SITES = {
     "darrington": {"label": "Darrington, WA (USCRN probes)", "series": "series_darrington.json",
@@ -173,11 +217,10 @@ class InferenceEngine:
             return self._beds[(site, bed)]
 
     def q10_offsets(self) -> dict[int, float] | None:
-        """Spread of the bucket baseline on the Darrington training set, as in the season replay."""
+        """Spread of the bucket projection on the Darrington training set."""
         if self._offsets is None:
             try:
-                from simulate_season import q10_offsets_from_baseline
-                self._offsets = q10_offsets_from_baseline("darrington") or {}
+                self._offsets = q10_offsets_from_training_set(REPO / "data" / "training" / "darrington") or {}
             except Exception:   # no training set built: fall back to the forecaster's defaults
                 self._offsets = {}
         return self._offsets or None
@@ -261,7 +304,7 @@ class InferenceEngine:
             "predictions": {str(h): {"q10": p.q10, "q50": p.q50} for h, p in predictions.items()},
             "decision": _decision(decision),
             "baseline": _decision(baseline),
-            "tree": controller.root.describe(),
+            "tree": describe(controller.root),
             "settings": {k: getattr(settings, k) for k in TUNABLE},
             "context": {
                 "past_times": [i.isoformat() for i in idx[lo:hi + 1]],

@@ -1,14 +1,146 @@
 {
-    "python.testing.pytestArgs": [
-        "."
-    ],
-    "python.testing.unittestEnabled": true,
-    "python.testing.pytestEnabled": false,
-    "python.testing.unittestArgs": [
-        "-v",
-        "-s",
-        "./ML",
-        "-p",
-        "test_*.py"
-    ]
+  // ---------------------------------------------------------------- Python
+  // One interpreter for the whole repository (./dev.sh setup creates it from requirements-dev.txt).
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+  "python.terminal.activateEnvironment": true,
+  "python.envFile": "${workspaceFolder}/.env",
+
+  // Every component imports its own packages from its own root; tell Pylance where they are.
+  "python.analysis.extraPaths": [
+    "ML/src",
+    "ML/dashboard",
+    "node/src",
+    "DB/ingest",
+    "tools/simulator",
+    "tools/e2e_check",
+    "docs/contracts"
+  ],
+  // "basic" reports ~180 pandas/numpy stub false positives on this code; keep the checks that find real bugs.
+  "python.analysis.typeCheckingMode": "off",
+  "python.analysis.diagnosticSeverityOverrides": {
+    "reportPossiblyUnbound": "warning",
+    "reportRedeclaration": "warning",
+    "reportSelfClsParameterName": "warning"
+  },
+  "python.analysis.exclude": ["data/**", "**/.venv/**", "**/__pycache__/**", "ML/dashboard/web/**"],
+  "python.analysis.autoImportCompletions": true,
+  "python.analysis.inlayHints.functionReturnTypes": false,
+  "python.analysis.inlayHints.variableTypes": false,
+
+  // Test Explorer: the ML suite (unittest, as in CI). Other components: Tasks → "Test: …" or ./dev.sh test.
+  "python.testing.unittestEnabled": true,
+  "python.testing.pytestEnabled": false,
+  "python.testing.unittestArgs": ["-v", "-s", "./ML/tests", "-p", "test_*.py"],
+
+  // Ruff with ruff.toml (the CI rule set). No format on save: CI checks no style, and reformatting
+  // would rewrite teammates' code in unrelated diffs.
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnSave": false,
+    "editor.rulers": [120],
+    "editor.tabSize": 4
+  },
+  "ruff.nativeServer": "on",
+  "ruff.lint.enable": true,
+  "ruff.configurationPreference": "filesystemFirst",
+
+  // ---------------------------------------------------------------- Jupyter (ML/notebooks)
+  "jupyter.notebookFileRoot": "${fileDirname}",
+  "notebook.output.scrolling": true,
+  "notebook.formatOnSave.enabled": false,
+
+  // ---------------------------------------------------------------- Other languages
+  "[terraform]": {
+    "editor.defaultFormatter": "hashicorp.terraform",
+    "editor.formatOnSave": true          // CI runs terraform fmt -check
+  },
+  "[terraform-vars]": {
+    "editor.defaultFormatter": "hashicorp.terraform",
+    "editor.formatOnSave": true
+  },
+  "[javascript]": { "editor.tabSize": 2, "editor.formatOnSave": false },
+  "[json][jsonc]": { "editor.tabSize": 2 },
+  "[yaml]": { "editor.tabSize": 2 },
+  "[shellscript]": { "editor.tabSize": 2 },
+  "[markdown]": { "files.trimTrailingWhitespace": false, "editor.wordWrap": "on" },
+  "files.associations": {
+    "*.hcl": "terraform",
+    ".env.example": "properties",
+    "node.env.example": "properties",
+    "Dockerfile.*": "dockerfile",
+    "*.dockerignore": "ignore"
+  },
+  // Valid examples only: the invalid ones are meant to fail.
+  "json.schemas": [
+    {
+      "fileMatch": ["docs/contracts/examples/valid/readings-*.json"],
+      "url": "./docs/contracts/readings.schema.json"
+    },
+    {
+      "fileMatch": ["docs/contracts/examples/valid/commands-*.json"],
+      "url": "./docs/contracts/commands.schema.json"
+    },
+    {
+      "fileMatch": ["docs/contracts/examples/valid/events-*.json"],
+      "url": "./docs/contracts/events.schema.json"
+    }
+  ],
+  "yaml.schemas": {
+    "https://json.schemastore.org/github-workflow.json": ".github/workflows/*.yml"
+  },
+
+  // ---------------------------------------------------------------- Files, search, explorer
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/.ruff_cache": true,
+    "**/.DS_Store": true,
+    "**/*.egg-info": true,
+    "**/.terraform": true
+  },
+  "search.exclude": {
+    "data/**": true,
+    "**/.venv/**": true,
+    "ML/dashboard/web/vendor/**": true,
+    "**/*.ipynb": false
+  },
+  "files.watcherExclude": {
+    "data/**": true,
+    "**/.venv/**": true,
+    "**/.terraform/**": true
+  },
+  "explorer.fileNesting.enabled": true,
+  "explorer.fileNesting.expand": false,
+  "explorer.fileNesting.patterns": {
+    "README.md": "LICENSE*, CONTRIBUTING.md",
+    "requirements.txt": "requirements*.txt",
+    "pyproject.toml": "requirements*.txt, setup.cfg",
+    ".env.example": ".env, .env.*",
+    "node.env.example": "node.env",
+    "Dockerfile": "Dockerfile.dockerignore, .dockerignore",
+    "docker-compose.yml": "docker-compose.*.yml",
+    ".gitignore": ".gitattributes",
+    "*.ipynb": "${capture}.py",
+    "dev.sh": "requirements-dev.txt, ruff.toml, .editorconfig, .pre-commit-config.yaml"
+  },
+
+  // ---------------------------------------------------------------- Database (dev stack: ./dev.sh services up)
+  "sqltools.connections": [
+    {
+      "name": "smart_gardening (local dev stack)",
+      "driver": "PostgreSQL",
+      "server": "localhost",
+      "port": 15432,
+      "database": "smart_gardening",
+      "username": "postgres",
+      "password": "dev-postgres-password",
+      "previewLimit": 100
+    }
+  ],
+  "sqltools.useNodeRuntime": true,
+
+  // ---------------------------------------------------------------- Terminal, git
+  "terminal.integrated.cwd": "${workspaceFolder}",
+  "git.branchProtection": ["main", "dev"],
+  "git.branchProtectionPrompt": "alwaysPrompt",
+  "git.pruneOnFetch": true
 }

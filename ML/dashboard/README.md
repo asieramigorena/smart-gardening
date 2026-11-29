@@ -16,15 +16,14 @@ ML/dashboard/
 
 ## Run it
 
-From the repository root, with the project virtualenv:
+With the launcher (`ML/run.sh` with no arguments lists every command):
 
 ```bash
-.venv/bin/python ML/dashboard/fetch_site_weather.py bilbao 43.263 -2.935      # once; --refresh to redo
-.venv/bin/python ML/dashboard/fetch_site_weather.py darrington 48.54 -121.45
-.venv/bin/python ML/src/build_dataset.py                                     # Darrington hourly table
-.venv/bin/python ML/src/build_training_set.py                                # optional: calibrated soil, q10 spread
-.venv/bin/python ML/dashboard/build_dashboard_data.py                        # --grid-only, --parks
-.venv/bin/python ML/dashboard/serve.py                                       # http://localhost:8765
+ML/run.sh weather            # both sites, once; weather --refresh to redo
+ML/run.sh dataset            # Darrington hourly table
+ML/run.sh training-set       # optional: calibrated soil, q10 spread
+ML/run.sh dashboard-data     # --grid-only, --parks
+ML/run.sh dashboard          # http://localhost:8765
 ```
 
 The map and chart tabs need only the standard library on the server side. The Controller tab
@@ -58,9 +57,10 @@ and what θ actually did next, the path through the tree, and every input.
 What-ifs: override θ, say when the valve last opened, or take the probes down for N hours
 (exercises the failsafe and the blind dose). Every controller setting has a slider.
 
-Predictions come from `control.BucketForecaster`, the same stand-in for the quantile forest the
-season replay uses; its 10th-percentile spread is measured on the Darrington training set when
-`data/training/darrington` exists. Hours near the end of the record lack 48 h of forecasts, so
+Predictions come from `control.BucketForecaster`, the production stand-in for the quantile
+forest; its 10th-percentile spread is measured on the Darrington training set when
+`data/training/darrington` exists. The threshold baseline shown next to the tree's decision is
+defined in `inference.py` (research code, like its copy in `ML/notebooks/season_replay.ipynb`). Hours near the end of the record lack 48 h of forecasts, so
 "latest" is the last hour with complete forecasts.
 
 API (JSON, used by the tab):

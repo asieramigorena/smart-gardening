@@ -112,10 +112,6 @@ class Decision:
         """The valve openings to send to the device (see `to_commands`)."""
         return to_commands(self.pulses)
 
-    def explain(self) -> str:
-        """The nodes ticked, in the order they finished."""
-        return "\n".join(f"{status:8s} {name}" for name, status in self.trace)
-
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ControllerSettings:
@@ -248,7 +244,8 @@ def forecast_dry(bb: Blackboard) -> bool:
 
 # ---------------------------------------------------------------------- controllers
 class Controller:
-    """Builds the tree once; `decide` ticks it with a fresh blackboard."""
+    """Builds the tree once; `decide` ticks it with a fresh blackboard.
+    Subclasses supply `build`; `IrrigationController` is the one deployed."""
 
     def __init__(self, zone: Zone, settings: ControllerSettings | None = None):
         if zone.irrigation is None:
@@ -275,11 +272,14 @@ class Controller:
         return Decision(valve_s=bb.valve_s, litres=bb.valve_s / 3600.0 * self.zone.irrigation.flow_l_h,
                         pulses=pulses, rule=bb.rule or "no rule", trace=tuple((n, st.value) for n, st in bb.trace))
 
-    def _sensor_fault_branch(self, blind: bool) -> Node:
+
+
+class IrrigationController(Controller):
+    """The README's behavior tree."""
+
+    def sensor_fault_branch(self) -> Node:
         s = self.settings
         hold = Action("hold: sensor fault", lambda bb: bb.hold("sensor fault"))
-        if not blind:
-            return Sequence("sensor fault", [Condition("sensors unhealthy", sensors_unhealthy), hold])
         blind_dose = Sequence("long outage and dry by water balance", [
             Condition(f"outage ≥ {s.blind_after_h:g} h", lambda bb: bb.obs.hours_since_good_reading >= s.blind_after_h),
             # the "recently irrigated" rule sits below this branch, so the blind dose needs its own spacing
@@ -291,17 +291,13 @@ class Controller:
         return Sequence("sensor fault", [Condition("sensors unhealthy", sensors_unhealthy),
                                          Selector("without probes", [blind_dose, hold])])
 
-
-class IrrigationController(Controller):
-    """The README's behavior tree."""
-
     def build(self) -> Node:
         s = self.settings
         rain_coming = Condition("rain covers the dose", lambda bb: rain_covers_deficit(
             bb.obs.rain_next_24h_mm, bb.obs.rain_prob_max_24h, bb.planned_dose_mm(s.refill_fraction),
             s.rain_cover_fraction))
         return Selector("irrigation", [
-            self._sensor_fault_branch(blind=True),
+            self.sensor_fault_branch(),
             Sequence("recently irrigated", [
                 Condition(f"irrigated < {s.min_interval_h:g} h ago", lambda bb: bb.obs.hours_since_irrigation < s.min_interval_h),
                 Action("hold: soaking in", lambda bb: bb.hold("recently irrigated"))]),
@@ -318,19 +314,4 @@ class IrrigationController(Controller):
                     Action("refill λ", lambda bb: bb.irrigate_mm("refill", bb.planned_dose_mm(s.refill_fraction))),
                 ])]),
             Action("hold: no need", lambda bb: bb.hold("no need")),
-        ])
-
-
-class ThresholdController(Controller):
-    """The README's baseline: refill to field capacity whenever θ < θ_refill.
-    No forecasts and no rain skip; it keeps only the sensor-fault hold, so a
-    dead probe doesn't make it flood the bed."""
-
-    def build(self) -> Node:
-        return Selector("threshold", [
-            self._sensor_fault_branch(blind=False),
-            Sequence("below refill", [
-                Condition("θ < θ_refill", lambda bb: bb.theta < bb.theta_refill),
-                Action("refill to θ_FC", lambda bb: bb.irrigate_mm("threshold refill", bb.planned_dose_mm(1.0)))]),
-            Action("hold", lambda bb: bb.hold("no need")),
         ])

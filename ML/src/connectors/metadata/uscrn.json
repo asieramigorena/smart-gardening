@@ -1,0 +1,40 @@
+{
+  "file_name": "CRNH0203-{year}-{station}.txt",
+  "raw_columns": [
+    "WBANNO", "UTC_DATE", "UTC_TIME", "LST_DATE", "LST_TIME", "CRX_VN",
+    "LONGITUDE", "LATITUDE", "T_CALC", "T_HR_AVG", "T_MAX", "T_MIN", "P_CALC",
+    "SOLARAD", "SOLARAD_FLAG", "SOLARAD_MAX", "SOLARAD_MAX_FLAG",
+    "SOLARAD_MIN", "SOLARAD_MIN_FLAG", "SUR_TEMP_TYPE", "SUR_TEMP",
+    "SUR_TEMP_FLAG", "SUR_TEMP_MAX", "SUR_TEMP_MAX_FLAG", "SUR_TEMP_MIN",
+    "SUR_TEMP_MIN_FLAG", "RH_HR_AVG", "RH_HR_AVG_FLAG",
+    "SOIL_MOISTURE_5", "SOIL_MOISTURE_10", "SOIL_MOISTURE_20",
+    "SOIL_MOISTURE_50", "SOIL_MOISTURE_100",
+    "SOIL_TEMP_5", "SOIL_TEMP_10", "SOIL_TEMP_20", "SOIL_TEMP_50", "SOIL_TEMP_100"
+  ],
+  "text_columns": ["WBANNO", "UTC_DATE", "UTC_TIME", "LST_DATE", "LST_TIME", "CRX_VN", "SUR_TEMP_TYPE"],
+  "date_column": "UTC_DATE",
+  "time_column": "UTC_TIME",
+  "timestamp_format": "%Y%m%d%H%M",
+  "latitude_column": "LATITUDE",
+  "longitude_column": "LONGITUDE",
+  "missing_above": -99,
+  "measurements": [
+    {"raw": "T_HR_AVG", "tidy": "air_temp_c", "flag": null},
+    {"raw": "T_MAX", "tidy": "air_temp_max_c", "flag": null},
+    {"raw": "T_MIN", "tidy": "air_temp_min_c", "flag": null},
+    {"raw": "P_CALC", "tidy": "precip_mm", "flag": null},
+    {"raw": "SOLARAD", "tidy": "solar_rad_wm2", "flag": "SOLARAD_FLAG"},
+    {"raw": "SUR_TEMP", "tidy": "surface_temp_c", "flag": "SUR_TEMP_FLAG"},
+    {"raw": "RH_HR_AVG", "tidy": "rh_pct", "flag": "RH_HR_AVG_FLAG"},
+    {"raw": "SOIL_MOISTURE_5", "tidy": "soil_moisture_5cm", "flag": null},
+    {"raw": "SOIL_MOISTURE_10", "tidy": "soil_moisture_10cm", "flag": null},
+    {"raw": "SOIL_MOISTURE_20", "tidy": "soil_moisture_20cm", "flag": null},
+    {"raw": "SOIL_MOISTURE_50", "tidy": "soil_moisture_50cm", "flag": null},
+    {"raw": "SOIL_MOISTURE_100", "tidy": "soil_moisture_100cm", "flag": null},
+    {"raw": "SOIL_TEMP_5", "tidy": "soil_temp_5cm", "flag": null},
+    {"raw": "SOIL_TEMP_10", "tidy": "soil_temp_10cm", "flag": null},
+    {"raw": "SOIL_TEMP_20", "tidy": "soil_temp_20cm", "flag": null},
+    {"raw": "SOIL_TEMP_50", "tidy": "soil_temp_50cm", "flag": null},
+    {"raw": "SOIL_TEMP_100", "tidy": "soil_temp_100cm", "flag": null}
+  ]
+}

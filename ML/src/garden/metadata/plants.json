@@ -1,0 +1,186 @@
+{
+  "default_source": "FAO-56 tables 11, 12, 22",
+  "plants": [
+    {
+      "key": "tomato",
+      "name": "Tomato",
+      "kc": {
+        "initial": 0.6,
+        "mid": 1.15,
+        "end": 0.8
+      },
+      "stages_days": {
+        "initial": 30,
+        "development": 40,
+        "mid": 40,
+        "late": 25
+      },
+      "root_depth_min_m": 0.15,
+      "root_depth_max_m": 1.0,
+      "depletion_fraction": 0.4,
+      "max_height_m": 0.6,
+      "perennial": false
+    },
+    {
+      "key": "lettuce",
+      "name": "Lettuce",
+      "kc": {
+        "initial": 0.7,
+        "mid": 1.0,
+        "end": 0.95
+      },
+      "stages_days": {
+        "initial": 20,
+        "development": 30,
+        "mid": 15,
+        "late": 10
+      },
+      "root_depth_min_m": 0.1,
+      "root_depth_max_m": 0.4,
+      "depletion_fraction": 0.3,
+      "max_height_m": 0.3,
+      "perennial": false
+    },
+    {
+      "key": "pepper",
+      "name": "Sweet pepper",
+      "kc": {
+        "initial": 0.6,
+        "mid": 1.05,
+        "end": 0.9
+      },
+      "stages_days": {
+        "initial": 25,
+        "development": 35,
+        "mid": 40,
+        "late": 20
+      },
+      "root_depth_min_m": 0.15,
+      "root_depth_max_m": 0.8,
+      "depletion_fraction": 0.3,
+      "max_height_m": 0.7,
+      "perennial": false
+    },
+    {
+      "key": "green_bean",
+      "name": "Green bean",
+      "kc": {
+        "initial": 0.5,
+        "mid": 1.05,
+        "end": 0.9
+      },
+      "stages_days": {
+        "initial": 20,
+        "development": 30,
+        "mid": 30,
+        "late": 10
+      },
+      "root_depth_min_m": 0.15,
+      "root_depth_max_m": 0.6,
+      "depletion_fraction": 0.45,
+      "max_height_m": 0.4,
+      "perennial": false
+    },
+    {
+      "key": "zucchini",
+      "name": "Zucchini",
+      "kc": {
+        "initial": 0.5,
+        "mid": 0.95,
+        "end": 0.75
+      },
+      "stages_days": {
+        "initial": 25,
+        "development": 35,
+        "mid": 25,
+        "late": 15
+      },
+      "root_depth_min_m": 0.15,
+      "root_depth_max_m": 0.8,
+      "depletion_fraction": 0.5,
+      "max_height_m": 0.3,
+      "perennial": false
+    },
+    {
+      "key": "carrot",
+      "name": "Carrot",
+      "kc": {
+        "initial": 0.7,
+        "mid": 1.05,
+        "end": 0.95
+      },
+      "stages_days": {
+        "initial": 20,
+        "development": 30,
+        "mid": 50,
+        "late": 20
+      },
+      "root_depth_min_m": 0.1,
+      "root_depth_max_m": 0.75,
+      "depletion_fraction": 0.35,
+      "max_height_m": 0.3,
+      "perennial": false
+    },
+    {
+      "key": "potato",
+      "name": "Potato",
+      "kc": {
+        "initial": 0.5,
+        "mid": 1.15,
+        "end": 0.75
+      },
+      "stages_days": {
+        "initial": 25,
+        "development": 30,
+        "mid": 45,
+        "late": 30
+      },
+      "root_depth_min_m": 0.15,
+      "root_depth_max_m": 0.5,
+      "depletion_fraction": 0.35,
+      "max_height_m": 0.6,
+      "perennial": false
+    },
+    {
+      "key": "strawberry",
+      "name": "Strawberry",
+      "kc": {
+        "initial": 0.4,
+        "mid": 0.85,
+        "end": 0.75
+      },
+      "stages_days": {
+        "initial": 60,
+        "development": 60,
+        "mid": 90,
+        "late": 60
+      },
+      "root_depth_min_m": 0.2,
+      "root_depth_max_m": 0.3,
+      "depletion_fraction": 0.2,
+      "max_height_m": 0.2,
+      "perennial": true
+    },
+    {
+      "key": "turfgrass_cool",
+      "name": "Cool-season grass",
+      "kc": {
+        "initial": 0.9,
+        "mid": 0.95,
+        "end": 0.95
+      },
+      "stages_days": {
+        "initial": 30,
+        "development": 30,
+        "mid": 150,
+        "late": 60
+      },
+      "root_depth_min_m": 0.5,
+      "root_depth_max_m": 0.5,
+      "depletion_fraction": 0.4,
+      "max_height_m": 0.1,
+      "perennial": true,
+      "_note": "Cool-season turf (rye, bluegrass, fescue): the stages describe spring green-up, summer and autumn decline over one year from March."
+    }
+  ]
+}

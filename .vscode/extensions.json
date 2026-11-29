@@ -1,0 +1,29 @@
+{
+  // VS Code offers these when the folder is opened ("Show Recommended Extensions").
+  "recommendations": [
+    "ms-python.python",
+    "ms-python.vscode-pylance",
+    "ms-python.debugpy",
+    "charliermarsh.ruff",
+    "ms-toolsai.jupyter",
+    "editorconfig.editorconfig",
+    "hashicorp.terraform",
+    "redhat.vscode-yaml",
+    "tamasfe.even-better-toml",
+    "ms-azuretools.vscode-containers",
+    "mtxr.sqltools",
+    "mtxr.sqltools-driver-pg",
+    "github.vscode-github-actions",
+    "timonwong.shellcheck",
+    "usernamehw.errorlens",
+    "tomoki1207.pdf"
+  ],
+  // Linters and formatters that would disagree with ruff and CI.
+  "unwantedRecommendations": [
+    "ms-python.black-formatter",
+    "ms-python.autopep8",
+    "ms-python.flake8",
+    "ms-python.pylint",
+    "ms-python.isort"
+  ]
+}

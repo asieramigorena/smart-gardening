@@ -11,7 +11,7 @@ endpoints that run the behavior tree in this process (inference.py):
     /api/infer     ?site=&bed=&time=&theta=&fault=&outage_hours=&hours_since_irrigation=&<setting>=
 
 The map and chart tabs need only the standard library; the Controller tab
-needs the project virtualenv (pandas, numpy, scikit-learn for the baseline).
+needs the project virtualenv (pandas, numpy, pyarrow).
 """
 from __future__ import annotations
 
