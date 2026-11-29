@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Garden Water Atlas</title>
-<link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="vendor/uPlot.min.css">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -18,112 +17,17 @@
     </div>
   </div>
   <nav class="tabs" id="tabs">
-    <button data-tab="map" class="on">Map</button>
-    <button data-tab="series">Time series</button>
+    <button data-tab="series" class="on">Time series</button>
     <button data-tab="cross">Cross-analysis</button>
     <button data-tab="carpet">Carpet</button>
     <button data-tab="skill">Forecast skill</button>
+    <button data-tab="ctl">Controller</button>
   </nav>
 </header>
 
 <main>
 <!-- ============================== MAP ============================== -->
-<section class="tab on" id="tab-map">
-  <div class="map-layout">
-    <aside class="panel controls" id="map-controls">
-      <h2>Layer</h2>
-      <div class="seg" id="map-mode">
-        <button data-mode="single" class="on">Single variable</button>
-        <button data-mode="rgb" title="Route three variables to the red, green and blue channels">RGB composite</button>
-      </div>
-
-      <div id="single-controls">
-        <label>Variable <select id="map-var"></select></label>
-        <label>Colour map
-          <span class="row"><select id="map-cmap"></select>
-          <label class="chk"><input type="checkbox" id="map-cmap-rev"> reverse</label></span>
-        </label>
-      </div>
-
-      <div id="rgb-controls" hidden>
-        <label class="ch ch-r">R <select id="map-r"></select></label>
-        <label class="ch ch-g">G <select id="map-g"></select></label>
-        <label class="ch ch-b">B <select id="map-b"></select></label>
-        <label>Gamma <span class="row"><input type="range" id="map-gamma" min="0.3" max="2.5" step="0.05" value="0.8"><output id="map-gamma-out">0.80</output></span></label>
-        <p class="hint">Each variable drives one colour channel, scaled to its own range. White = all three high, black = all three low; mixed hues show which variables dominate.</p>
-      </div>
-
-      <label>Value range
-        <select id="map-range">
-          <option value="robust">Whole period, 2–98 %</option>
-          <option value="global">Whole period, min–max</option>
-          <option value="frame">This hour only</option>
-        </select>
-      </label>
-      <label>Sampling
-        <select id="map-interp">
-          <option value="bilinear">Interpolated</option>
-          <option value="nearest">Model grid cells</option>
-        </select>
-      </label>
-      <label>Data opacity <span class="row"><input type="range" id="map-opacity" min="0" max="1" step="0.05" value="0.85"><output id="map-opacity-out">0.85</output></span></label>
-
-      <h2>Overlays</h2>
-      <label class="chk" title="Lines of equal value of the colour layer, with value labels"><input type="checkbox" id="ov-contours" checked><span data-icon="isoline"></span> Isolines of the variable</label>
-      <label class="chk" title="Arrows point the way the wind blows; longer means stronger"><input type="checkbox" id="ov-wind"><span data-icon="wind"></span> Wind arrows</label>
-      <label class="chk" title="Where the forecast model actually computes values (about every 2 km)"><input type="checkbox" id="ov-points"><span data-icon="grid"></span> Model grid points</label>
-      <label class="chk" title="Print the colour layer's value at every grid point"><input type="checkbox" id="ov-values"><span data-icon="values"></span> Values at grid points</label>
-      <label title="Opacity of the OpenStreetMap streets and place names"><span class="row"><span data-icon="streets"></span>Streets and labels</span> <span class="row"><input type="range" id="ov-osm" min="0" max="1" step="0.05" value="0.45"><output id="ov-osm-out">0.45</output></span></label>
-
-      <h2>Green spaces</h2>
-      <div id="park-toggles" class="park-toggles"></div>
-      <label class="chk" title="Show the names of named green spaces (more appear as you zoom in)"><input type="checkbox" id="park-names" checked> Names</label>
-      <label class="chk" title="Tint the inside of each area, not just its outline"><input type="checkbox" id="park-fill" checked> Fill areas</label>
-      <p class="hint">Outlines come from OpenStreetMap. Hover for a summary; click an area for its terrain, forecast and 3-day water balance. Icons appear as you zoom in.</p>
-
-      <h2>Terrain</h2>
-      <label class="chk" title="Hill shading from a 55 m elevation model"><input type="checkbox" id="tr-relief" checked><span data-icon="relief"></span> Shaded relief</label>
-      <label><span class="row"><span data-icon="sun"></span>Light</span>
-        <select id="tr-light">
-          <option value="sun">Real sun position at this hour</option>
-          <option value="nw">Fixed, from the north-west</option>
-        </select>
-      </label>
-      <label class="chk" title="Darken ground that a hill blocks from the sun at the selected hour"><input type="checkbox" id="tr-shadows" checked><span data-icon="shadow"></span> Cast shadows</label>
-      <div class="readout" id="sun-readout"></div>
-
-    </aside>
-
-    <div class="map-main">
-      <div id="map"></div>
-      <div class="timebar panel">
-        <button id="t-prev" title="Previous hour">◀</button>
-        <button id="t-play" title="Play / pause">▶</button>
-        <button id="t-next" title="Next hour">▶|</button>
-        <input type="range" id="t-slider" min="0" max="1" step="1" value="0">
-        <select id="t-speed" title="Playback speed">
-          <option value="600">slow</option><option value="300" selected>normal</option><option value="120">fast</option>
-        </select>
-        <button id="t-now" title="Jump to the current hour">now</button>
-        <div class="tlabel"><span id="t-local"></span><span id="t-utc" class="muted"></span><span id="t-rel" class="tag"></span></div>
-      </div>
-      <div class="panel" id="point-panel">
-        <div class="panel-head"><h2>Point series</h2><span class="muted" id="point-title">click the map to pin a point</span></div>
-        <div id="point-charts"></div>
-      </div>
-    </div>
-
-    <aside class="panel probe">
-      <h2>Probe</h2>
-      <div class="readout" id="probe-pos">move the pointer over the map</div>
-      <table class="probe-table" id="probe-table"></table>
-      <p class="hint">Values are interpolated between model grid points (about 2 km apart). Terrain is from a 55 m elevation model. Soil variables are hidden over the sea.</p>
-    </aside>
-  </div>
-</section>
-
-<!-- =========================== TIME SERIES =========================== -->
-<section class="tab" id="tab-series">
+<section class="tab on" id="tab-series">
   <div class="split">
     <aside class="panel controls">
       <h2>Record</h2>
@@ -219,16 +123,59 @@
     </div>
   </div>
 </section>
+
+<!-- ============================ CONTROLLER ============================ -->
+<section class="tab" id="tab-ctl">
+  <div class="split">
+    <aside class="panel controls">
+      <h2>Bed</h2>
+      <label>Site <select id="ctl-site"></select></label>
+      <label>Bed <select id="ctl-bed"></select></label>
+      <p class="hint" id="ctl-source"></p>
+
+      <h2>Decision hour</h2>
+      <input type="range" id="ctl-hour" min="0" max="1" step="1" value="1" aria-label="Decision hour">
+      <div class="seg" id="ctl-step">
+        <button data-h="-24" title="One day earlier">−1 d</button><button data-h="-1" title="One hour earlier">−1 h</button><button data-h="1" title="One hour later">+1 h</button><button data-h="24" title="One day later">+1 d</button><button data-h="latest" title="Latest hour with complete forecasts">latest</button>
+      </div>
+      <div class="readout" id="ctl-when">–</div>
+
+      <h2>What if</h2>
+      <label class="chk"><input type="checkbox" id="ctl-theta-on"> Override root-zone θ</label>
+      <label><span class="row"><input type="range" id="ctl-theta" min="0.02" max="0.6" step="0.005" value="0.2" disabled><output id="ctl-theta-out">0.200</output></span></label>
+      <label>Hours since the valve last opened <input type="number" id="ctl-since" min="0" step="1" placeholder="never"></label>
+      <label class="chk"><input type="checkbox" id="ctl-fault"> Probes down (sensor fault)</label>
+      <label>Outage length, hours <input type="number" id="ctl-outage" min="1" max="336" step="1" value="72" disabled></label>
+
+      <h2>Controller settings</h2>
+      <div id="ctl-settings" class="ctl-settings"></div>
+      <button id="ctl-reset" type="button">Reset to defaults</button>
+      <p class="hint">Each change re-runs the Python controller on the server for this hour. The 10th and 50th percentiles come from the bucket forecaster that stands in for the forest until it is trained.</p>
+    </aside>
+
+    <div class="charts">
+      <div class="ctl-top">
+        <div class="panel ctl-verdict" id="ctl-verdict"><div class="muted">loading…</div></div>
+        <div class="panel"><div class="panel-head"><h2>Root-zone moisture</h2><span class="muted">past 4 days, forecast 2 days</span></div>
+          <div class="keys" id="ctl-keys"></div>
+          <div class="plot" id="ctl-plot"></div></div>
+      </div>
+      <div class="grid2">
+        <div class="panel"><div class="panel-head"><h2>Behavior tree, this hour</h2><span class="muted">? selector · → sequence</span></div><div class="ctl-tree" id="ctl-tree"></div></div>
+        <div class="panel"><div class="panel-head"><h2>What the controller saw</h2></div><table class="probe-table" id="ctl-inputs"></table></div>
+      </div>
+    </div>
+  </div>
+</section>
 </main>
 
 <div id="fatal" hidden></div>
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/uPlot.iife.min.js"></script>
-<script src="vendor/leaflet.js"></script>
 <script src="js/core.js"></script>
-<script src="js/map.js"></script>
 <script src="js/series.js"></script>
 <script src="js/analysis.js"></script>
+<script src="js/controller.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

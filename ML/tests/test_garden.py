@@ -103,12 +103,11 @@ class ProbeArrayTest(unittest.TestCase):
 
 
 class ZoneTest(unittest.TestCase):
-    def test_valve_time_matches_the_readme_formula(self):
+    def test_deficit_to_field_capacity(self):
         zone = make_zone()
-        # λ·1000·(θ_FC − θ)·Z_r·A / (E_a·Q) = 1·1000·0.05·0.4·2 / (0.9·20) h
-        expected_h = 1000 * 0.05 * 0.4 * 2.0 / (0.9 * 20.0)
-        self.assertAlmostEqual(float(zone.valve_open_seconds(0.20, 0.4)), expected_h * 3600)
-        self.assertEqual(float(zone.valve_open_seconds(0.30, 0.4)), 0.0)
+        # 1000·(θ_FC − θ)·Z_r = 1000·0.05·0.4 mm; nothing to refill above field capacity
+        self.assertAlmostEqual(float(zone.deficit_mm(0.20, 0.4)), 1000 * 0.05 * 0.4)
+        self.assertEqual(float(zone.deficit_mm(0.30, 0.4)), 0.0)
 
     def test_bed_depth_caps_the_root_zone(self):
         times = pd.DatetimeIndex(["2026-07-01"], tz="UTC")  # tomato at full rooting depth (1.0 m)

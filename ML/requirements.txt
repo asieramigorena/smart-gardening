@@ -4,5 +4,9 @@ pyarrow
 requests
 python-dotenv
 numpy
-pillow
-shapely
+scikit-learn
+matplotlib
+nbclient
+ipykernel
+jupyterlab
+statsmodels

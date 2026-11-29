@@ -1,0 +1,23 @@
+# One development environment for the whole repository (.venv at the root), so the editor
+# resolves every import, from the ML pipeline to the ingestion service. Installed by ./dev.sh setup.
+#
+# This is for editing, running and debugging on a laptop. The test commands in dev.sh still run
+# each component's suite in its own environment with CI's pinned versions and Python 3.11.
+
+# ML: pipeline, dashboard and research notebooks
+-r ML/requirements.txt
+
+# Backend: ingestion service, reading simulator, end-to-end check, message contracts
+-r DB/ingest/requirements.txt
+-r tools/simulator/requirements.txt
+-r tools/e2e_check/requirements.txt
+-r docs/contracts/requirements.txt
+
+# Field node: its pure-Python libraries only (grove.py needs the Pi's GPIO; node tests use node/.venv)
+paho-mqtt==2.2.0
+APScheduler==3.11.3
+tzlocal==5.4.5
+
+# Tooling
+ruff==0.17.5
+debugpy

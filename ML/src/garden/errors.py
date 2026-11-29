@@ -28,7 +28,8 @@ class CatalogueError(GardenError, KeyError):
         super().__init__(f"unknown {catalogue} {key!r}; known: {', '.join(sorted(known))}")
         self.catalogue, self.key = catalogue, key
 
-    def __str__(self) -> str:  # KeyError would otherwise wrap the message in quotes
+    def __str__(self) -> str:
+        """without the quotes KeyError adds"""
         return self.args[0]
 
 

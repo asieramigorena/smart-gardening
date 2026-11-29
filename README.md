@@ -2,6 +2,9 @@
 
 ## Development setup
 
+For the full local environment (virtualenvs, local CI, Docker services, debugging),
+see [docs/development.md](docs/development.md): `./dev.sh setup`, then `./dev.sh doctor`.
+
 Install the git hooks once after cloning (runs gitleaks and `terraform fmt` on every commit):
 
     pipx install pre-commit
@@ -14,7 +17,7 @@ If a hook fails, the commit is aborted: remove the secret (or run `terraform fmt
 A secret that reaches a pushed commit stays in the git history and must be revoked, so do not
 bypass the hooks with `git commit --no-verify`.
 
-Create your local environment file in the repository root and fill in the secrets (e.g. `AEMET_KEY`):
+Create your local environment file in the repository root and fill in any secrets:
 
     cp .env.example .env
 

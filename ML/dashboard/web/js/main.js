@@ -4,11 +4,11 @@
   const fatal = (message) => { const box = $('#fatal'); box.hidden = false; box.textContent = message; };
   const ready = {};
   const views = {
-    map: { init: () => App.initMap(), shown: 'mapShown' },
     series: { init: () => App.initSeries(), shown: 'seriesShown' },
     cross: { init: () => App.initCross(), shown: 'crossShown' },
     carpet: { init: () => App.initCarpet(), shown: 'carpetShown' },
     skill: { init: () => App.initSkill(), shown: 'skillShown' },
+    ctl: { init: () => App.initController(), shown: 'controllerShown' },
   };
   async function show(tab) {
     $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
@@ -22,19 +22,15 @@
   $$('#tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
 
   try {
-    await loadGrid();
+    App.meta = await getJSON('data/meta.json');
   } catch (err) {
     console.error(err);
-    const meta = App.meta || {};
-    if (meta.dem && !meta.grid) {
-      fatal('The forecast grid has not been downloaded yet (Open-Meteo hourly limit).\n\nRun:  python ML/src/build_dashboard_data.py --grid-only\n\nThe other tabs work: reload with #series in the address.');
-      if (location.hash.length < 2 || location.hash === '#map') return;
-      $('#fatal').hidden = true;
-    } else { fatal(`Could not load the data files.\n\n${err.message}\n\nBuild them with:  python ML/src/build_dashboard_data.py`); return; }
+    fatal(`Could not load the data files.\n\n${err.message}\n\nBuild them with:  python ML/dashboard/build_dashboard_data.py`);
+    return;
   }
   const meta = App.meta;
   const built = new Date(meta.built_at * 1000).toISOString().slice(0, 16).replace('T', ' ');
   $('#build-info').textContent = `${meta.site.name} · ${meta.site.lat.toFixed(3)}° N ${Math.abs(meta.site.lon).toFixed(3)}° W · data built ${built} UTC`;
   const start = location.hash.slice(1);
-  show(views[start] ? start : 'map');
+  show(views[start] ? start : 'series');
 })();
