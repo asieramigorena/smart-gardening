@@ -1,4 +1,4 @@
-"""Node service: periodic readings with APScheduler (--once, --dry-run)."""
+"""Node service: periodic readings with APScheduler and irrigation commands (--once, --dry-run)."""
 import argparse
 import logging
 import signal
@@ -10,6 +10,7 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 
 from . import contract, sensors
 from .config import ConfigError, load_config
+from .irrigation import Irrigation
 from .publisher import Publisher
 
 logger = logging.getLogger(__name__)
@@ -88,7 +89,8 @@ def main():
     args = parser.parse_args()
 
     try:
-        validator = contract.readings_validator()
+        validators = contract.load_validators()
+        validator = validators["readings"]
         cfg = load_config()
     except (contract.ContractError, ConfigError) as exc:
         if not (args.dry_run and isinstance(exc, ConfigError)):
@@ -120,6 +122,14 @@ def main():
     except FileNotFoundError as exc:
         logger.error("%s", exc)
         return EX_CONFIG
+    irrigation = None
+    if not args.once:  # the service also executes commands; set before connecting so it subscribes
+        try:
+            irrigation = Irrigation(cfg.zone, sensors.Valve(), publisher.publish_event, validators)
+            publisher.on_command = irrigation.handle
+            logger.info("receiving irrigation commands on %s", cfg.commands_topic)
+        except (ImportError, OSError) as exc:
+            logger.error("valve unavailable, irrigation commands disabled: %s", exc)
     check_clock()
     publisher.start()
 
@@ -147,6 +157,8 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        if irrigation:
+            irrigation.stop()  # close the valve and report irrigation_finished before leaving
         publisher.stop()
     return 0
 

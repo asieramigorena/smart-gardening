@@ -9,7 +9,7 @@ Field node service running on a Raspberry Pi 5 with a Grove Base Hat. It reads s
 | Soil moisture | `A0` | Analog (12-bit ADC) | Raw ADC value (`0–4095`); optionally calibrated to `%` |
 | Ambient light | `A2` | Analog (12-bit ADC) | Percentage (`0–100`) |
 | Temperature & humidity (DHT11) | `D5` | Digital (`BCM 5`) | Read via `lgpio` edge timing on `pinctrl-rp1` |
-| Irrigation indicator LED | `D16` | Digital (`BCM 16`) | Checked with `check_sensors --led` |
+| LED (simulated irrigation valve) | `D16` | Digital (`BCM 16`) | On while irrigating; checked with `check_sensors --led` |
 
 Analog ports (`A0`, `A2`) are read over I2C from the Grove Base Hat (`0x08` on newer MM32 hats, `0x04` on older STM32 hats).
 
@@ -93,7 +93,7 @@ While `SOIL_RAW_DRY` and `SOIL_RAW_WET` are unset, the node sends `soil_moisture
 
 Run commands from `node/` using `./run.sh` (which uses `node/.venv`):
 
-- **Systemd service** (production): runs `gardening_node.scheduler` continuously, takes one reading at startup and then every `READ_INTERVAL_S` seconds (with bounded jitter).
+- **Systemd service** (production): runs `gardening_node.scheduler` continuously, takes one reading at startup and then every `READ_INTERVAL_S` seconds (with bounded jitter), and executes irrigation commands (see below).
 - **Single reading**:
 
   ```bash
@@ -112,6 +112,22 @@ Run commands from `node/` using `./run.sh` (which uses `node/.venv`):
   ./run.sh -m gardening_node.check_sensors -n 5 --led
   ./run.sh -m gardening_node.check_sensors --adc-address 0x04
   ```
+
+## Irrigation commands
+
+The service subscribes to `smart-gardening/<THING_NAME>/commands` and follows `docs/contracts`:
+
+- A valid `irrigate` command turns the LED (the valve) on for `duration_s` seconds, then off,
+  and publishes `irrigation_started` and `irrigation_finished` (real seconds open) on
+  `smart-gardening/<THING_NAME>/events`.
+- Rejected with a `command_rejected` event: `invalid` (breaks the schema, `expires_at` not after
+  `issued_at`, or a zone other than `ZONE`), `duplicate` (same `command_id` already received),
+  `expired` (clock past `expires_at`), `busy` (already irrigating; not queued).
+- A payload without a valid `command_id` is only logged.
+- The LED is switched off by a local timer, so it closes even if the connection drops. On
+  shutdown (`systemctl stop`) an open valve is closed and `irrigation_finished` is sent.
+
+Test it from a laptop: `python tools/e2e_check/e2e_check.py --command --device pi-01 --zone bed-1`.
 
 ## Updating a node
 

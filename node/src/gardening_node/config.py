@@ -48,6 +48,14 @@ class NodeConfig:
         """Readings topic of the contract: smart-gardening/{device_id}/readings."""
         return f"smart-gardening/{self.thing_name}/readings"
 
+    @property
+    def commands_topic(self):
+        return f"smart-gardening/{self.thing_name}/commands"
+
+    @property
+    def events_topic(self):
+        return f"smart-gardening/{self.thing_name}/events"
+
 
 def _parse_read_interval(raw):
     if not raw:
