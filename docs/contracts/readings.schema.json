@@ -29,10 +29,9 @@
       "maximum": 4095
     },
     "soil_moisture": {
-      "description": "Calibrated soil moisture in %. Only sent when the sensor is calibrated.",
+      "description": "Water in the whole bed in m3 (volumetric water content x soil volume). Only sent when the sensor is calibrated and the bed size is known.",
       "type": ["number", "null"],
-      "minimum": 0,
-      "maximum": 100
+      "minimum": 0
     },
     "air_temp": {
       "description": "Air temperature in degrees Celsius.",

@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from apscheduler.schedulers.blocking import BlockingScheduler
 
 from . import contract, sensors
-from .config import ConfigError, load_config
+from .config import ConfigError, NodeConfig, load_config
 from .irrigation import Irrigation
 from .publisher import Publisher
 
@@ -50,6 +50,7 @@ def take_reading(
     adc_address=sensors.DEFAULT_ADC_ADDRESS,
     soil_raw_dry=None,
     soil_raw_wet=None,
+    soil_bed_volume_m3=None,
 ):
     errors = {}
     values = sensors.read_all(errors, adc_address=adc_address)
@@ -57,7 +58,7 @@ def take_reading(
         logger.warning("sensor %s failed: %s", fields, error)
     return contract.build_reading(
         device_id, zone, datetime.now(timezone.utc), values,
-        soil_raw_dry=soil_raw_dry, soil_raw_wet=soil_raw_wet,
+        soil_raw_dry=soil_raw_dry, soil_raw_wet=soil_raw_wet, soil_bed_volume_m3=soil_bed_volume_m3,
     )
 
 
@@ -68,6 +69,7 @@ def publish_reading(publisher, validator):
     body = take_reading(
         cfg.thing_name, cfg.zone, adc_address=cfg.adc_address,
         soil_raw_dry=cfg.soil_raw_dry, soil_raw_wet=cfg.soil_raw_wet,
+        soil_bed_volume_m3=cfg.soil_bed_volume_m3,
     )
     try:
         payload = contract.encode(body, validator)
@@ -101,11 +103,12 @@ def main():
     if args.dry_run:
         device_id, zone = (cfg.thing_name, cfg.zone) if cfg else ("unprovisioned", "unprovisioned")
         adc_address = cfg.adc_address if cfg else sensors.DEFAULT_ADC_ADDRESS
-        soil_raw_dry = cfg.soil_raw_dry if cfg else None
-        soil_raw_wet = cfg.soil_raw_wet if cfg else None
+        soil_raw_dry = cfg.soil_raw_dry if cfg else NodeConfig.soil_raw_dry
+        soil_raw_wet = cfg.soil_raw_wet if cfg else NodeConfig.soil_raw_wet
         body = take_reading(
             device_id, zone, adc_address=adc_address,
             soil_raw_dry=soil_raw_dry, soil_raw_wet=soil_raw_wet,
+            soil_bed_volume_m3=cfg.soil_bed_volume_m3 if cfg else NodeConfig.soil_bed_volume_m3,
         )
         print(f"topic: {cfg.topic if cfg else '(node not provisioned)'}")
         try:
@@ -117,6 +120,11 @@ def main():
             return 1
         return 0
 
+    if cfg.defaulted:
+        logger.warning(
+            "using default values for %s: soil_moisture (m3) is only a placeholder until they are measured",
+            ", ".join(cfg.defaulted),
+        )
     try:
         publisher = Publisher(cfg)
     except FileNotFoundError as exc:

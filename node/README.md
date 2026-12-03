@@ -62,14 +62,17 @@ See [`node.env.example`](node.env.example) for a template. Environment variables
 | `IOT_ROOT_CA` | No | `certs/AmazonRootCA1.pem` | Root CA certificate path |
 | `READ_INTERVAL_S` | No | `300` | Reading interval in seconds (minimum `10`) |
 | `GROVE_ADC_ADDRESS` | No | `0x08` | Hat I2C ADC address (`0x03–0x77`; `0x04` for older STM32 hats) |
-| `SOIL_RAW_DRY` | No | unset | Raw ADC value when dry (`0–4095`); must be set together with `SOIL_RAW_WET` |
-| `SOIL_RAW_WET` | No | unset | Raw ADC value when wet (`0–4095`); must differ from `SOIL_RAW_DRY` |
+| `SOIL_RAW_DRY` | No | `0` | Raw ADC value when dry (`0–4095`) |
+| `SOIL_RAW_WET` | No | `4095` | Raw ADC value when wet (`0–4095`); must differ from `SOIL_RAW_DRY` |
+| `SOIL_BED_LENGTH_M` | No | `2.4` | Bed length in metres |
+| `SOIL_BED_WIDTH_M` | No | `1.0` | Bed width in metres |
+| `SOIL_BED_DEPTH_M` | No | `0.4` | Soil depth in metres |
 
 Set `SMART_GARDENING_CONFIG_DIR` (default `/etc/smart-gardening`) to load configuration and certificates from a different directory during local testing.
 
 ### Soil moisture calibration
 
-While `SOIL_RAW_DRY` and `SOIL_RAW_WET` are unset, the node sends `soil_moisture_raw` only (the contract omits `soil_moisture` until calibrated). To enable calibrated `soil_moisture` (`0.0–100.0 %`):
+Until the sensor is calibrated, `soil_moisture` uses the default values (see below). To calibrate it:
 
 1. Keep the sensor probes clean and dry in the air, and read the raw ADC value with `--dry-run`:
 
@@ -87,7 +90,34 @@ While `SOIL_RAW_DRY` and `SOIL_RAW_WET` are unset, the node sends `soil_moisture
    sudo systemctl restart smart-gardening-node
    ```
 
-   The calculation handles both sensor polarities (raw increasing or decreasing when wet) and clamps the result to `0.0–100.0`.
+4. Set the real bed size (`SOIL_BED_LENGTH_M`, `SOIL_BED_WIDTH_M`, `SOIL_BED_DEPTH_M`) too.
+
+   The calculation handles both sensor polarities (raw increasing or decreasing when wet) and clamps the water content to 0-1.
+
+### Soil moisture in m3
+
+`soil_moisture` is the water in the whole bed, in m3:
+
+```
+VWC = (raw - SOIL_RAW_DRY) / (SOIL_RAW_WET - SOIL_RAW_DRY)        (clamped to 0-1)
+soil_moisture (m3) = VWC x SOIL_BED_LENGTH_M x SOIL_BED_WIDTH_M x SOIL_BED_DEPTH_M
+```
+
+Values set in `node.env` (or as environment variables) are always used.
+Unset values take these defaults, and the service logs a warning listing them:
+
+| Variable | Default | Origin |
+|---|---|---|
+| `SOIL_RAW_DRY` | `0` | bottom of the ADC range |
+| `SOIL_RAW_WET` | `4095` | top of the ADC range |
+| `SOIL_BED_LENGTH_M` | `2.4` | planned tomato bed in `ML/config/garden.toml` (2.4 m2) |
+| `SOIL_BED_WIDTH_M` | `1.0` | idem |
+| `SOIL_BED_DEPTH_M` | `0.4` | idem |
+
+With the defaults the value is a placeholder, not a measurement. `soil_moisture` is omitted only
+if the sensor fails; `soil_moisture_raw` is always sent. This is a linear approximation from one probe. It is only exact if
+`SOIL_RAW_WET` corresponds to a water content of 1.0; measured in saturated soil, VWC 1.0 means
+"saturated" and the volume is overestimated.
 
 ## Running modes
 

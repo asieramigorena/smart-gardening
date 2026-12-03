@@ -63,8 +63,8 @@ def read_temperature_humidity():
 
 
 # Fields of one reading (names of docs/contracts readings) and the function that
-# measures them (one value per field). soil_moisture (calibrated %) is not sent
-# until the sensor is calibrated.
+# measures them (one value per field). soil_moisture (m3 of water) is not sent
+# until the sensor is calibrated and the bed size is set.
 READERS = {
     ("soil_moisture_raw",): read_moisture,
     ("light",): read_light,

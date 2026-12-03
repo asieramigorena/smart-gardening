@@ -56,33 +56,41 @@ class ReadingMessageTest(unittest.TestCase):
             with self.assertRaises(contract.ContractError):
                 contract.readings_validator(empty)
 
-    def test_soil_calibration_is_omitted_when_uncalibrated_or_raw_is_none(self):
-        uncalibrated = contract.build_reading("pi-01", "bed-1", TAKEN_AT, {"soil_moisture_raw": 1500})
-        self.assertNotIn("soil_moisture", uncalibrated)
-        contract.encode(uncalibrated, VALIDATOR)
-
-        failed = contract.build_reading(
-            "pi-01", "bed-1", TAKEN_AT, {"soil_moisture_raw": None},
-            soil_raw_dry=0, soil_raw_wet=2500,
+    def test_soil_moisture_is_omitted_without_calibration_bed_size_or_reading(self):
+        calibrated = {"soil_raw_dry": 0, "soil_raw_wet": 2500}
+        cases = (
+            ({"soil_moisture_raw": 1500}, {"soil_bed_volume_m3": 0.4}),   # not calibrated
+            ({"soil_moisture_raw": 1500}, calibrated),                     # bed size unknown
+            ({"soil_moisture_raw": None}, {**calibrated, "soil_bed_volume_m3": 0.4}),  # sensor failed
         )
-        self.assertNotIn("soil_moisture", failed)
-        contract.encode(failed, VALIDATOR)
+        for values, settings in cases:
+            with self.subTest(settings=settings):
+                body = contract.build_reading("pi-01", "bed-1", TAKEN_AT, values, **settings)
+                self.assertNotIn("soil_moisture", body)
+                contract.encode(body, VALIDATOR)
 
-    def test_soil_calibration_interpolates_and_clamps_for_both_polarities(self):
-        # Increasing raw when wet (e.g. Grove moisture sensor)
+    def test_soil_moisture_is_m3_of_water_in_the_bed(self):
         body = contract.build_reading(
-            "pi-01", "bed-1", TAKEN_AT, {"soil_moisture_raw": 1250},
-            soil_raw_dry=0, soil_raw_wet=2500,
+            "pi-01", "bed-1", TAKEN_AT, {"soil_moisture_raw": 625},
+            soil_raw_dry=0, soil_raw_wet=2500, soil_bed_volume_m3=0.4,
         )
-        self.assertEqual(body["soil_moisture"], 50.0)
+        self.assertEqual(body["soil_moisture"], 0.1)  # 25 % of 0.4 m3
         contract.encode(body, VALIDATOR)
 
-        # Decreasing raw when wet (capacitive sensors)
-        self.assertEqual(contract.calibrate_soil_moisture(2000, 3000, 1000), 50.0)
-        self.assertEqual(contract.calibrate_soil_moisture(3500, 3000, 1000), 0.0)
-        self.assertEqual(contract.calibrate_soil_moisture(500, 3000, 1000), 100.0)
-        self.assertEqual(contract.calibrate_soil_moisture(1333, 1000, 2000), 33.3)
+    def test_a_large_terrain_can_hold_more_than_100_m3(self):
+        body = contract.build_reading(
+            "pi-01", "bed-1", TAKEN_AT, {"soil_moisture_raw": 2000},
+            soil_raw_dry=0, soil_raw_wet=2500, soil_bed_volume_m3=500,
+        )
+        self.assertEqual(body["soil_moisture"], 400.0)
+        contract.encode(body, VALIDATOR)
 
+    def test_vwc_works_for_both_polarities_and_is_clamped(self):
+        vwc = contract.volumetric_water_content
+        self.assertEqual(vwc(2000, dry=3000, wet=1000), 0.5)  # value falls when wetter
+        self.assertEqual(vwc(3500, dry=3000, wet=1000), 0.0)
+        self.assertEqual(vwc(500, dry=3000, wet=1000), 1.0)
+        self.assertEqual(vwc(1500, dry=1000, wet=3000), 0.25)
 
 if __name__ == "__main__":
     unittest.main()

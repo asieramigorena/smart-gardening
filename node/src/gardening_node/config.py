@@ -16,9 +16,20 @@ MIN_ADC_ADDRESS = 0x03
 MAX_ADC_ADDRESS = 0x77
 MIN_SOIL_RAW = 0
 MAX_SOIL_RAW = 4095
+SOIL_BED_KEYS = ("SOIL_BED_LENGTH_M", "SOIL_BED_WIDTH_M", "SOIL_BED_DEPTH_M")
+# Used when node.env does not set them. They are placeholders, not measurements: the
+# full ADC range as calibration, and the planned tomato bed of ML/config/garden.toml
+# (2.4 m2, 0.4 m deep) as size.
+SOIL_DEFAULTS = {
+    "SOIL_RAW_DRY": 0,
+    "SOIL_RAW_WET": MAX_SOIL_RAW,
+    "SOIL_BED_LENGTH_M": 2.4,
+    "SOIL_BED_WIDTH_M": 1.0,
+    "SOIL_BED_DEPTH_M": 0.4,
+}
 REQUIRED = ("IOT_ENDPOINT", "THING_NAME", "ZONE")
 OPTIONAL_PATHS = ("IOT_CERT", "IOT_KEY", "IOT_ROOT_CA")
-OPTIONAL_SETTINGS = ("READ_INTERVAL_S", "GROVE_ADC_ADDRESS", "SOIL_RAW_DRY", "SOIL_RAW_WET")
+OPTIONAL_SETTINGS = ("READ_INTERVAL_S", "GROVE_ADC_ADDRESS", "SOIL_RAW_DRY", "SOIL_RAW_WET", *SOIL_BED_KEYS)
 # Patterns of docs/contracts/README.md ("Common fields")
 _PATTERNS = {
     "THING_NAME": re.compile(r"[A-Za-z0-9_-]{1,64}"),  # device_id
@@ -40,8 +51,12 @@ class NodeConfig:
     root_ca: Path
     read_interval_s: int = DEFAULT_READ_INTERVAL_S
     adc_address: int = DEFAULT_ADC_ADDRESS
-    soil_raw_dry: int | None = None
-    soil_raw_wet: int | None = None
+    soil_raw_dry: int = SOIL_DEFAULTS["SOIL_RAW_DRY"]
+    soil_raw_wet: int = SOIL_DEFAULTS["SOIL_RAW_WET"]
+    soil_bed_volume_m3: float = (
+        SOIL_DEFAULTS["SOIL_BED_LENGTH_M"] * SOIL_DEFAULTS["SOIL_BED_WIDTH_M"] * SOIL_DEFAULTS["SOIL_BED_DEPTH_M"]
+    )
+    defaulted: tuple[str, ...] = tuple(SOIL_DEFAULTS)  # soil settings taken from SOIL_DEFAULTS
 
     @property
     def topic(self):
@@ -83,24 +98,37 @@ def _parse_adc_address(raw):
     return value
 
 
-def _parse_soil_calibration(raw_dry, raw_wet):
-    if not raw_dry and not raw_wet:
-        return None, None
-    if not raw_dry or not raw_wet:
-        raise ConfigError("SOIL_RAW_DRY and SOIL_RAW_WET must both be set")
-    parsed = {}
-    for name, raw in (("SOIL_RAW_DRY", raw_dry), ("SOIL_RAW_WET", raw_wet)):
+def _parse_soil_calibration(values):
+    """(dry, wet) raw ADC readings of the soil sensor; each one defaults on its own."""
+    parsed = []
+    for name in ("SOIL_RAW_DRY", "SOIL_RAW_WET"):
+        raw = values.get(name) or SOIL_DEFAULTS[name]
         try:
             value = int(raw)
         except ValueError as exc:
             raise ConfigError(f"{name}={raw!r} must be an integer") from exc
         if not (MIN_SOIL_RAW <= value <= MAX_SOIL_RAW):
             raise ConfigError(f"{name}={value} must be between {MIN_SOIL_RAW} and {MAX_SOIL_RAW}")
-        parsed[name] = value
-    dry, wet = parsed["SOIL_RAW_DRY"], parsed["SOIL_RAW_WET"]
+        parsed.append(value)
+    dry, wet = parsed
     if dry == wet:
         raise ConfigError("SOIL_RAW_DRY and SOIL_RAW_WET must differ")
     return dry, wet
+
+
+def _parse_bed_volume(values):
+    """Soil volume of the bed (length x width x depth, in metres)."""
+    volume = 1.0
+    for key in SOIL_BED_KEYS:
+        raw = values.get(key) or SOIL_DEFAULTS[key]
+        try:
+            value = float(raw)
+        except ValueError as exc:
+            raise ConfigError(f"{key}={raw!r} must be a number") from exc
+        if not 0 < value < float("inf"):
+            raise ConfigError(f"{key}={raw!r} must be greater than 0")
+        volume *= value
+    return volume
 
 
 def config_dir():
@@ -130,9 +158,9 @@ def load_config(directory=None, environ=None):
 
     read_interval_s = _parse_read_interval(values.get("READ_INTERVAL_S"))
     adc_address = _parse_adc_address(values.get("GROVE_ADC_ADDRESS"))
-    soil_raw_dry, soil_raw_wet = _parse_soil_calibration(
-        values.get("SOIL_RAW_DRY"), values.get("SOIL_RAW_WET")
-    )
+    soil_raw_dry, soil_raw_wet = _parse_soil_calibration(values)
+
+    soil_bed_volume_m3 = _parse_bed_volume(values)
 
     thing = values["THING_NAME"]
     defaults = {
@@ -152,4 +180,6 @@ def load_config(directory=None, environ=None):
         adc_address=adc_address,
         soil_raw_dry=soil_raw_dry,
         soil_raw_wet=soil_raw_wet,
+        soil_bed_volume_m3=soil_bed_volume_m3,
+        defaulted=tuple(key for key in SOIL_DEFAULTS if not values.get(key)),
     )

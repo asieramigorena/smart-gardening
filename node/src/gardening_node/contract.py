@@ -62,15 +62,28 @@ def parse_utc(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def calibrate_soil_moisture(raw, dry, wet):
-    """Interpolate raw ADC reading to a 0-100% moisture value (works for either polarity)."""
+# Linear two-point estimate between the dry and wet readings of the sensor (our own
+# approximation, not a published calibration). It equals the volumetric water content
+# (theta = water volume / soil volume, https://es.wikipedia.org/wiki/Contenido_de_agua)
+# only if the wet point means a content of 1.0; with wet measured in saturated soil it is
+# a relative saturation, and theta would be about this value times the saturated content.
+def volumetric_water_content(raw, dry, wet):
+    """Raw ADC value as a 0-1 fraction between the dry and wet readings (either polarity)."""
     if raw is None or dry is None or wet is None:
         return None
-    pct = (raw - dry) / (wet - dry) * 100.0
-    return round(max(0.0, min(100.0, pct)), 1)
+    return max(0.0, min(1.0, (raw - dry) / (wet - dry)))
 
 
-def build_reading(device_id, zone, taken_at, sensor_values, soil_raw_dry=None, soil_raw_wet=None):
+def soil_water_m3(raw, dry, wet, soil_volume_m3):
+    """soil_moisture of the contract: water in the whole bed in m3 (VWC x soil volume)."""
+    vwc = volumetric_water_content(raw, dry, wet)
+    if vwc is None or soil_volume_m3 is None:
+        return None
+    return round(vwc * soil_volume_m3, 4)  # 0.1 L resolution
+
+
+def build_reading(device_id, zone, taken_at, sensor_values, soil_raw_dry=None, soil_raw_wet=None,
+                  soil_bed_volume_m3=None):
     """Readings body. `taken_at` is a timezone-aware datetime; `sensor_values`
     comes from sensors.read_all()."""
     body = {
@@ -80,8 +93,8 @@ def build_reading(device_id, zone, taken_at, sensor_values, soil_raw_dry=None, s
         "ts": utc_timestamp(taken_at),
         **sensor_values,
     }
-    soil_moisture = calibrate_soil_moisture(
-        sensor_values.get("soil_moisture_raw"), soil_raw_dry, soil_raw_wet
+    soil_moisture = soil_water_m3(
+        sensor_values.get("soil_moisture_raw"), soil_raw_dry, soil_raw_wet, soil_bed_volume_m3
     )
     if soil_moisture is not None:
         body["soil_moisture"] = soil_moisture
