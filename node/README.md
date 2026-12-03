@@ -103,8 +103,8 @@ VWC = (raw - SOIL_RAW_DRY) / (SOIL_RAW_WET - SOIL_RAW_DRY)        (clamped to 0-
 soil_moisture (m3) = VWC x SOIL_BED_LENGTH_M x SOIL_BED_WIDTH_M x SOIL_BED_DEPTH_M
 ```
 
-Values set in `node.env` (or as environment variables) are always used.
-Unset values take these defaults, and the service logs a warning listing them:
+Values set in `node.env` (or as environment variables) are always used, and `provision.sh` keeps
+them when it is run again. Unset values take these defaults, and the service logs a warning listing them:
 
 | Variable | Default | Origin |
 |---|---|---|

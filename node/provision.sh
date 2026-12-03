@@ -44,6 +44,8 @@ scp -q "$LOCAL"/* "$HOST:$REMOTE_TMP/"
 echo "4/4  Install in $CONF on $HOST (sudo)"
 ssh -t "$HOST" "set -e; u=\$(id -un)
     sudo install -d -o \"\$u\" -g \"\$u\" -m 700 $CONF $CONF/certs
+    # keep the settings added by hand (calibration, bed size...) when provisioning again
+    if [ -f $CONF/node.env ]; then grep -vE '^(IOT_ENDPOINT|THING_NAME|ZONE)=' $CONF/node.env >> $REMOTE_TMP/node.env || true; fi
     sudo install -o \"\$u\" -g \"\$u\" -m 600 $REMOTE_TMP/node.env $CONF/
     sudo install -o \"\$u\" -g \"\$u\" -m 600 $REMOTE_TMP/$DEVICE.cert.pem $REMOTE_TMP/$DEVICE.private.key \
         $REMOTE_TMP/AmazonRootCA1.pem $CONF/certs/
