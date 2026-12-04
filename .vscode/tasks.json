@@ -63,6 +63,18 @@
         "background": { "activeBegins": true, "beginsPattern": "^", "endsPattern": "Dashboard at" }
       }
     },
+    {
+      "label": "ML: decision API",
+      "type": "shell",
+      "command": "ML/run.sh api",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "decision-api",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": { "activeBegins": true, "beginsPattern": "^", "endsPattern": "listening on" }
+      }
+    },
+    { "label": "ML: decision API image", "type": "shell", "command": "ML/run.sh api-image", "problemMatcher": [] },
     { "label": "ML: pipeline (data → training set → dashboard data → notebooks → tests)", "type": "shell", "command": "ML/run.sh pipeline", "problemMatcher": [] },
     { "label": "ML: build dataset", "type": "shell", "command": "ML/run.sh dataset", "problemMatcher": [] },
     { "label": "ML: build training set", "type": "shell", "command": "ML/run.sh training-set --zone ${input:zone}", "problemMatcher": [] },

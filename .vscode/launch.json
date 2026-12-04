@@ -34,6 +34,18 @@
 
     // ------------------------------------------------------------------ ML
     {
+      "name": "ML: decision API",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "service",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "envFile": "${workspaceFolder}/.env",
+      "env": { "PYTHONPATH": "${workspaceFolder}/ML/src", "LOG_LEVEL": "DEBUG" },
+      // breakpoints in ML/src/service and ML/src/control hit on every POST /v1/decisions
+      "justMyCode": true
+    },
+    {
       "name": "ML: dashboard server",
       "type": "debugpy",
       "request": "launch",

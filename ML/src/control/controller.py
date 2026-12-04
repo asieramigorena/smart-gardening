@@ -46,6 +46,7 @@ class Rule(StrEnum):
 
     SENSOR_FAULT = "sensor fault"
     BLIND_DOSE = "blind dose"
+    FROST_GUARD = "frost guard"
     RECENTLY_IRRIGATED = "recently irrigated"
     EMERGENCY = "emergency"
     AT_FIELD_CAPACITY = "at field capacity"
@@ -88,6 +89,7 @@ class Observation:
     etc_next_24h_mm: float | None = None
     hours_since_good_reading: float = 0.0
     blind_deficit_mm: float | None = None
+    air_temp_c: float | None = None         # DHT11, °C; None when the sensor gave no reading in the window
 
     def __post_init__(self) -> None:
 
@@ -146,6 +148,7 @@ class ControllerSettings:
     soak_minutes: float = 45.0               # 30–60 min between pulses (§8)
     max_valve_s: float = 4 * 3600.0          # cap on one decision, against a runaway dose
     dry_hour_rain_mm: float = 0.2            # less rain than this cannot explain a rise in θ
+    frost_guard_c: float = 2.0               # hold at or below this air temperature (DHT11: ±2 °C)
 
     FRACTIONS = ("refill_fraction", "blind_refill_fraction", "rain_cover_fraction", "min_healthy_probe_share")
 
@@ -266,6 +269,10 @@ class Blackboard:
         rose = obs.theta_rz_change_1h is not None and obs.theta_rz_change_1h > s.max_rise_without_water
         return rose and obs.rain_last_1h_mm < s.dry_hour_rain_mm and obs.hours_since_irrigation > 1
 
+    def frost_risk(self) -> bool:
+        """true when the air is at or below the frost guard; a missing temperature is not a frost"""
+        return self.obs.air_temp_c is not None and self.obs.air_temp_c <= self.settings.frost_guard_c
+
     def forecast_dry(self) -> bool:
         """Any 10th percentile within the look-ahead below θ_refill. Without forecasts it falls back to
         the current reading, so a missing forest degrades into the threshold rule instead of stopping."""
@@ -325,12 +332,20 @@ class IrrigationController(Controller):
             Selector("without probes", [blind_dose, Action("hold: sensor fault", lambda bb: bb.hold(Rule.SENSOR_FAULT))]),
         ])
 
+    def frost_guard_branch(self) -> Node:
+        """hold while the air is near freezing; first, so not even a blind dose waters at 1 °C"""
+        return Sequence("frost guard", [
+            Condition(f"air ≤ {self.settings.frost_guard_c:g} °C", Blackboard.frost_risk),
+            Action("hold: frost", lambda bb: bb.hold(Rule.FROST_GUARD)),
+        ])
+
     def build(self) -> Node:
         s = self.settings
         rain_coming = Condition("rain covers the dose", lambda bb: Dosing.rain_covers(
             bb.obs.rain_next_24h_mm, bb.obs.rain_prob_max_24h, bb.planned_dose_mm(s.refill_fraction), s.rain_cover_fraction))
 
         return Selector("irrigation", [
+            self.frost_guard_branch(),
             self.sensor_fault_branch(),
             Sequence("recently irrigated", [
                 Condition(f"irrigated < {s.min_interval_h:g} h ago", lambda bb: bb.obs.hours_since_irrigation < s.min_interval_h),

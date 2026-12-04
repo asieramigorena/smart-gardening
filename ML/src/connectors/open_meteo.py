@@ -23,12 +23,14 @@ class OpenMeteoDataset:
 
     ARCHIVE_URL_VARIABLE = "ARCHIVE_URL"
     PREVIOUS_RUNS_URL_VARIABLE = "PREVIOUS_RUNS_URL"
+    FORECAST_URL_VARIABLE = "FORECAST_URL"
     CACHE_DIR_VARIABLE = "OPEN_METEO_CACHE_DIR"
     OBSERVED, ISSUED = "observed", "issued"
 
     def __init__(self, cache_dir: Path | None = None) -> None:
         self.archive_url = Environment.require(self.ARCHIVE_URL_VARIABLE)
         self.previous_runs_url = Environment.require(self.PREVIOUS_RUNS_URL_VARIABLE)
+        self.forecast_url = Environment.require(self.FORECAST_URL_VARIABLE)
         self.cache_dir = cache_dir or Environment.path(self.CACHE_DIR_VARIABLE)
         self.meta = Metadata.load(__file__, "open_meteo")
         self.observed_variables: list[str] = self.meta["observed_variables"]
@@ -99,3 +101,20 @@ class OpenMeteoDataset:
         df = self._fetch(self.previous_runs_url, self.ISSUED, lat, lon, start, end, hourly)
 
         return df.rename(columns=lambda c: c.replace(meta["previous_run_suffix"], meta["lead_suffix"]) + meta["lead_unit"])
+
+    def live(self, lat: float, lon: float, past_days: int = 3, forecast_days: int = 3) -> pd.DataFrame:
+        """the current forecast, with the model's last past_days of weather before it (not cached: it changes hourly)"""
+
+        payload = HTTPUtils.get(self.forecast_url, params={"latitude": lat, "longitude": lon, "past_days": past_days,
+                                                           "forecast_days": forecast_days,
+                                                           "hourly": ",".join(self.meta["live_variables"]),
+                                                           **self.meta["units"]}).json()
+
+        # an error answer has a reason instead of the hourly block
+        if "hourly" not in payload:
+            raise HTTPUtils.HTTPRuntimeError(f"Open-Meteo forecast failed: {payload.get('reason', payload)}")
+
+        hourly = payload["hourly"]
+        index = pd.DatetimeIndex(pd.to_datetime(hourly.pop("time"), utc=True), name="time")
+
+        return pd.DataFrame(hourly, index=index).astype(float)

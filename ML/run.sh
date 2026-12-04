@@ -34,6 +34,10 @@ Dashboard
   dashboard-data            data/dashboard/app/: the two site series the dashboard shows
   dashboard [args]          serve it (--port 9000, --no-open)
 
+Decision API (ML/src/service; contract docs/contracts/decision_api.openapi.yaml)
+  api                       serve it on http://localhost:8080 (API_PORT=9000 ML/run.sh api to change)
+  api-image                 build the container image smart-gardening/decision-api:local
+
 Research notebooks (ML/notebooks, run in place so the saved outputs are fresh)
   baselines                 persistence / bucket / linear quantile scores
   replay                    season replay: behavior tree against the threshold baseline,
@@ -103,6 +107,8 @@ case "$cmd" in
     ;;
   dashboard-data) need_env; exec "$PY" -u "$ML/dashboard/build_dashboard_data.py" "$@" ;;
   dashboard)      need_env; exec "$PY" -u "$ML/dashboard/serve.py" "$@" ;;
+  api)            need_env; PYTHONPATH="$ML/src" exec "$PY" -u -m service "$@" ;;
+  api-image)      exec docker build -f "$ML/Dockerfile" -t smart-gardening/decision-api:local "$REPO" ;;
   baselines)      need_env; run_notebook baselines ;;
   replay)         need_env; run_notebook season_replay ;;
   notebooks)      need_env; run_notebook baselines; run_notebook season_replay ;;

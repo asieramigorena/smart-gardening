@@ -125,9 +125,39 @@ services:
           memory: 128m
     logging: *logging
 
+  # --- Decision API (Diego) -----------------------------------------------------------------
+  # The irrigation model over HTTP (ML/src/service, contract: docs/contracts/decision_api.openapi.yaml).
+  # Stateless: needs no database or AWS access, only outbound HTTPS to Open-Meteo for the weather.
+  # Other containers call http://decision-api:8080/v1/decisions; the loopback port is for an SSM
+  # tunnel from a laptop (curl localhost:8080/healthz). Zone and probe settings are baked into the
+  # image from ML/config (garden.toml, devices.toml): edit them and redeploy.
+  decision-api:
+    build:
+      context: ../..
+      dockerfile: ML/Dockerfile
+    image: smart-gardening/decision-api:local
+    restart: unless-stopped
+    environment:
+      API_PORT: "8080"
+      LOG_LEVEL: ${DECISION_API_LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks: [backend]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          memory: 192m
+    logging: *logging
+
   # --- Decision service (Diego) -------------------------------------------------------------
-  # Reads readings/forecasts, writes decisions and publishes commands with boto3 iot-data
-  # (instance role, iot:Publish on smart-gardening/*/commands). See DB/README.md.
+  # Once an hour per zone (except e2e-test): reads the last 72 h of readings and irrigation_events,
+  # POSTs them to http://decision-api:8080/v1/decisions, writes the decision, and publishes each
+  # schedule opening as a command with boto3 iot-data (instance role, iot:Publish on
+  # smart-gardening/*/commands), waiting for irrigation_finished between openings. See DB/README.md.
   #
   # decision:
   #   build: { context: ../.., dockerfile: ML/<path>/Dockerfile }
@@ -139,6 +169,7 @@ services:
   #   networks: [backend]
   #   depends_on:
   #     db-roles: { condition: service_completed_successfully }
+  #     decision-api: { condition: service_healthy }
   #   deploy: { resources: { limits: { memory: 256m } } }
   #   logging: *logging
 

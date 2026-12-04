@@ -10,3 +10,7 @@ nbclient
 ipykernel
 jupyterlab
 statsmodels
+# decision API (pinned for its image in requirements-api.txt)
+jsonschema
+rfc3339-validator
+tzdata

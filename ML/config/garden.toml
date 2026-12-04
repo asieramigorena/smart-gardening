@@ -68,3 +68,20 @@ probes = [
     { depth_cm = 10, channel = "theta_10cm" },
     { depth_cm = 25, channel = "theta_25cm" },
 ]
+
+# ----------------------------------------------------------------------------
+# The bed the deployed node (pi-01, ML/config/devices.toml) monitors: the zone "bed-1" of the
+# database. ASSUMED values, copied from the lettuce bed above: edit them to the real bed (area,
+# soil, crop and sowing date, emitters) before trusting a dose.
+[zones.bed-1]
+name = "Bed 1 (pi-01)"
+role = "deployment"
+area_m2 = 1.2
+location = { lat = 43.263, lon = -2.935 }
+soil = { texture = "loam" }
+planting = { plant = "lettuce", sown_on = "2026-09-15" }
+irrigation = { method = "micro_sprinkler", flow_l_h = 30.0 }
+probes = [
+    { depth_cm = 10, channel = "theta" },
+]
+

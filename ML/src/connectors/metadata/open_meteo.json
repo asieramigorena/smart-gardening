@@ -16,5 +16,11 @@
   "lead_unit": "d",
   "cache_file": "{kind}_{lat:.3f}_{lon:.3f}_{start}_{end}_{variables}.parquet",
   "observed_prefix": "om_",
-  "forecast_prefix": "fc_"
+  "forecast_prefix": "fc_",
+  "live_variables": [
+    "precipitation",
+    "precipitation_probability",
+    "et0_fao_evapotranspiration",
+    "temperature_2m"
+  ]
 }

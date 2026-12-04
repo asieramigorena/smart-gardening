@@ -5,6 +5,7 @@
 USCRN_URL = "https://www.ncei.noaa.gov/pub/data/uscrn/products/hourly02"
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 
 [cache]
 # Relative to the repository root; under data/ so downloads stay git-ignored

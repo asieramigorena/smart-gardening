@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "zone": "bed-1",
+  "device_id": "pi-01",
+  "decide_at": "2026-11-19T10:30:00Z",
+  "readings": [
+    {
+      "ts": "2026-11-19T10:15:00Z",
+      "soil_moisture_raw": 2361
+    }
+  ],
+  "valve_openings": []
+}
