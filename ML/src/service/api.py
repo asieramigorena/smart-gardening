@@ -1,13 +1,6 @@
 """
 api.py
-HTTP front of the decision API (docs/contracts/decision_api.openapi.yaml):
-
-    POST /v1/decisions      a node's recent readings → irrigation decision
-    GET  /healthz           liveness, for the container's health check
-    GET  /v1/openapi.yaml   the API description
-
-Errors are application/problem+json (RFC 9457). Threads serve requests in parallel; nothing is kept
-between them except the weather cache.
+Endpoints for the decision service
 
 Written by Diego Revilla on 04-12-2026
 Copyright University of Deusto
@@ -28,8 +21,6 @@ from core import Environment, Metadata
 from .contract import ContractError
 from .decisions import DecisionService
 
-LOG = logging.getLogger("decision-api")
-
 
 class DecisionHandler(BaseHTTPRequestHandler):
     """Routes one HTTP request; the service and settings live on the server."""
@@ -38,6 +29,7 @@ class DecisionHandler(BaseHTTPRequestHandler):
     PROBLEM = "application/problem+json"
     YAML = "application/yaml"
     server: DecisionServer
+    LOG = logging.getLogger("decision-api")
 
     def _send(self, status: HTTPStatus, body: bytes, content_type: str) -> None:
         self.send_response(status)
@@ -108,15 +100,15 @@ class DecisionHandler(BaseHTTPRequestHandler):
         except ContractError as exc:
             return self._problem(exc.status, exc.title, exc.detail)
         except Exception:
-            LOG.exception("decision failed")
+            self.LOG.exception("decision failed")
             return self._problem(HTTPStatus.INTERNAL_SERVER_ERROR, "Decision failed", "see the service logs")
 
-        LOG.info("decision zone=%s device=%s rule=%r valve_s=%s in %.0f ms", response["zone"], response["device_id"],
+        self.LOG.info("decision zone=%s device=%s rule=%r valve_s=%s in %.0f ms", response["zone"], response["device_id"],
                  response["rule"], response["valve_s"], 1000 * (time.perf_counter() - started))
         self._json(HTTPStatus.OK, response)
 
     def log_message(self, format: str, *args) -> None:
-        LOG.debug("%s %s", self.address_string(), format % args)
+        self.LOG.debug("%s %s", self.address_string(), format % args)
 
 
 class DecisionServer(ThreadingHTTPServer):
@@ -140,7 +132,7 @@ def main() -> None:
 
     # docker stop sends SIGTERM: finish the requests in flight, then leave
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
-    LOG.info("decision API %s listening on %s:%s", server.service.version, host, port)
+    server.LOG.info("decision API %s listening on %s:%s", server.service.version, host, port)
 
     try:
         server.serve_forever()
