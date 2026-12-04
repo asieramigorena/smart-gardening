@@ -34,13 +34,17 @@ class RealBodyTests(unittest.TestCase):
         self.assertEqual(message.raw, json.loads(REAL_SQS_BODY))
 
 
+# The contract examples that reach SQS; the others (commands, decision API) never go through ingest.
+SQS_KINDS = ("readings", "events")
+
+
 class ContractExampleTests(unittest.TestCase):
     """Every contract example for readings/events gives the same verdict once enriched."""
 
     def test_valid_examples_parse(self):
         for path in sorted((CONTRACTS_DIR / "examples" / "valid").glob("*.json")):
             kind = path.name.split("-", 1)[0]
-            if kind == "commands":
+            if kind not in SQS_KINDS:
                 continue
             with self.subTest(example=path.name):
                 message = parse(enrich(json.loads(path.read_text()), kind), CONTRACT)
@@ -49,7 +53,7 @@ class ContractExampleTests(unittest.TestCase):
     def test_invalid_examples_are_rejected(self):
         for path in sorted((CONTRACTS_DIR / "examples" / "invalid").glob("*.json")):
             kind = path.name.split("-", 1)[0]
-            if kind == "commands":
+            if kind not in SQS_KINDS:
                 continue
             with self.subTest(example=path.name):
                 with self.assertRaises(InvalidMessage):
