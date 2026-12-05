@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "zone": "bed-1",
+  "device_id": "pi-01",
+  "decide_at": "2026-11-19T10:30:00Z",
+  "readings": [],
+  "valve_openings": [
+    {
+      "started_at": "2026-11-18T19:00:00Z",
+      "duration_s": 600
+    }
+  ]
+}

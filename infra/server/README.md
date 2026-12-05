@@ -20,9 +20,28 @@ infra/server/
 | `migrate` | `dbmate up` with `DB/migrations`, then exits | 64 MB |
 | `db-roles` | Sets the `app`/`grafana` passwords from SSM, then exits | 64 MB |
 | `ingest` | SQS → PostgreSQL (`DB/ingest`) | 128 MB |
+| `decision-api` | The irrigation model over HTTP on port 8080 (`ML/src/service`, contract `docs/contracts/decision_api.openapi.yaml`) | 192 MB |
 
 Start order: `postgres` (healthy) → `migrate` → `db-roles` → `ingest`. All containers share
-the `smart-gardening-backend` network, where the database is `postgres:5432`.
+the `smart-gardening-backend` network, where the database is `postgres:5432` and the decision API
+`decision-api:8080`. The decision API starts on its own: it uses no database and no AWS service,
+only outbound HTTPS to Open-Meteo.
+
+### Decision API
+
+The zone and probe settings (`ML/config/garden.toml`, `ML/config/devices.toml`) are copied into the
+image, so a change there needs a redeploy. To check it from a laptop, open a tunnel to port 8080
+and call it:
+
+```sh
+aws ssm start-session --target <instance_id> --document-name AWS-StartPortForwardingSession \
+  --parameters '{"portNumber":["8080"],"localPortNumber":["8080"]}'
+curl -s localhost:8080/healthz
+curl -s localhost:8080/v1/openapi.yaml | head
+```
+
+On the server, `dc logs -f --tail=20 decision-api` shows one line per decision (zone, device, rule,
+valve seconds, time taken).
 
 On the server:
 
@@ -198,8 +217,9 @@ sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh dev    # reapplies
 
 ## More memory
 
-The instance is a `t3.small` (2 GB). The long-running services above are limited to ~0.65 GB, which leaves room for Grafana and
-the decision service (~256 MB each, see the placeholders). If containers get OOM-killed
+The instance is a `t3.small` (2 GB). The long-running services above are limited to ~0.85 GB
+(the decision API uses about 65 MB of its 192 MB), which leaves room for Grafana and the decision
+service (~256 MB each, see the placeholders). If containers get OOM-killed
 (`dc ps -a` shows `Exited (137)`) or `free -m` stays low, move to a `t3.medium` (4 GB):
 
 1. In `infra/main/variables.tf`, change the default of `instance_type` to `"t3.medium"` (in a PR).

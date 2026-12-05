@@ -73,6 +73,10 @@ class Garden(Mapping[str, Zone]):
 
         return self._zones[key]
 
+    def __contains__(self, key: object) -> bool:
+        """without this, Mapping's `in` would raise the ConfigError of __getitem__"""
+        return key in self._zones
+
     def __iter__(self) -> Iterator[str]:
         return iter(self._zones)
 

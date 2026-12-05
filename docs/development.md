@@ -18,6 +18,7 @@ One-time setup, then everything runs from the scripts below in a terminal. Needs
 | `docs/contracts/` | message schemas shared by the node, ingest and tools | — | `test_contracts.py` |
 | `tools/` | reading simulator and end-to-end check | laptop | `simulate.py`, `e2e_check.py` |
 | `ML/src/` | production ML: data, training set, behavior tree | server (planned) | `ML/run.sh` |
+| `ML/src/service/` | decision API: the model over HTTP, port 8080 (`docs/contracts/decision_api.openapi.yaml`) | server, container `decision-api` | `ML/run.sh api`, `ML/run.sh api-image` |
 | `ML/notebooks/` | research: baselines, season replay | laptop | `ML/run.sh baselines`, `replay` |
 | `ML/dashboard/` | local dashboard | laptop | `ML/run.sh dashboard` |
 

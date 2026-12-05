@@ -1,7 +1,7 @@
 # Message contract
 
 This folder is the **source of truth** for the MQTT messages exchanged between the devices
-(Raspberry Pi), AWS IoT Core and the server. If the code and this contract disagree, the code is
+(Raspberry Pi), AWS IoT Core and the server, and for the HTTP API of the decision model. If the code and this contract disagree, the code is
 wrong. Any change here needs the agreement of everyone who produces or consumes the message.
 
 | File | What it is |
@@ -9,6 +9,9 @@ wrong. Any change here needs the agreement of everyone who produces or consumes 
 | `readings.schema.json` | Sensor readings, device → cloud |
 | `commands.schema.json` | Irrigation commands, cloud → device |
 | `events.schema.json` | What happened to a command, device → cloud |
+| `decision_request.schema.json` | Body of `POST /v1/decisions`: a node's recent readings → decision API |
+| `decision_response.schema.json` | The decision: irrigate or hold, and the valve schedule |
+| `decision_api.openapi.yaml` | OpenAPI 3.1 description of the decision API (endpoints, statuses, examples); references the two schemas above |
 | `examples/valid/`, `examples/invalid/` | Example payloads; the name prefix selects the schema |
 | `test_contracts.py` | Checks the schemas and that every example passes or fails as expected |
 
@@ -162,6 +165,118 @@ Normal flow: `irrigation_started` → `irrigation_finished`. A rejected command 
 
 Rule 6 and the `expires_at > issued_at` check cannot be expressed in JSON Schema;
 `test_contracts.py` applies them on top of the schema, and producers/consumers must too.
+
+## Decision API
+
+The irrigation model (behavior tree + moisture forecaster, `ML/src/control`) is served over HTTP.
+The decision service calls it once an hour per zone and turns the answer into `commands`.
+
+```
+POST /v1/decisions
+Content-Type: application/json          body: decision_request.schema.json
+→ 200 application/json                  body: decision_response.schema.json
+
+GET  /healthz                           {"status": "ok", "version": ...}; used by the container health check
+GET  /v1/openapi.yaml                   decision_api.openapi.yaml
+```
+
+The service is `ML/src/service`, packaged by `ML/Dockerfile` and run by the server stack as the
+`decision-api` container on **port 8080**: `http://decision-api:8080` from other containers,
+`http://localhost:8080` through an SSM tunnel to the server (it is published on the server's
+loopback only, like every port of the stack). Run it locally with `ML/run.sh api`.
+`decision_api.openapi.yaml` is the full description (endpoints, statuses, examples) for tools such
+as Swagger UI or code generators.
+
+**Stateless.** The API keeps no memory between calls: every request carries the node's recent
+history, and the same request gives the same decision (as long as the weather forecast it fetches
+has not been updated). Retrying is always safe, and any instance can answer any request. What the
+server looks up on its own:
+
+| From | What |
+|---|---|
+| `ML/config/garden.toml` | the zone: soil, crop and sowing date, area, valve flow |
+| `ML/config/devices.toml` | per device: the zone it is in and its probe calibration (raw ADC → volumetric θ) |
+| Open-Meteo (cached) | rain, rain probability and ET₀ forecast for the zone's location; past rain |
+
+### Request
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `schema_version` | `1` | yes | |
+| `zone` | string | yes | Must exist in `garden.toml` |
+| `device_id` | string | yes | Selects the probe calibration |
+| `decide_at` | UTC timestamp | yes | The instant to decide for; normally now |
+| `readings` | array, 1-1000 | yes | The node's readings before `decide_at` (any order), each `{ts, soil_moisture_raw, soil_moisture?, light?, air_temp?, air_humidity?}` as in `readings` |
+| `valve_openings` | array, 0-500 | yes | `{started_at, duration_s ≤ 900}` per opening in the same window, from `irrigation_started` / `irrigation_finished`; `[]` when the valve did not open |
+
+- Send **the last 72 h** of readings (864 at the node's 5-minute rate, about 120 KB). The model
+  needs the history, not only the latest value: a θ jump in a dry hour is a probe fault, a probe
+  stuck for 72 h is a fault, and after 48 h without good readings the failsafe may give a
+  conservative dose. With less history these checks see less; the response warns `short_window`.
+- `valve_openings` is required, even when empty. Without it the model cannot tell a bed that is
+  dry from one whose last dose is still soaking in, and would water twice.
+- `air_temp` (the DHT11's digital reading, already in °C) feeds the **frost guard**: when the
+  newest air temperature of the last 3 h is at or below 2 °C the decision is a hold, rain or not,
+  so water does not freeze on the plants or in the lines. The DHT11 reads 0-50 °C with ±2 °C
+  accuracy, hence the margin above 0 °C. Without an `air_temp` in the last 3 h the guard cannot
+  act and the response warns `air_temp_unavailable`.
+- `light` and `air_humidity` are accepted so callers can send readings as they are, but the
+  current model does not use them; the response lists them in `model.ignored_inputs`. So is the
+  Pi's `soil_moisture` (m³ of water in the whole bed, from the node's own calibration and bed
+  size): the server converts `soil_moisture_raw` itself, with the probe calibration in `devices.toml`.
+
+### Response
+
+| Field | Type | Notes |
+|---|---|---|
+| `decided_at` | UTC timestamp | The request's `decide_at` |
+| `valid_until` | UTC timestamp | Ask again after this (one hour later) |
+| `irrigate` | boolean | True exactly when `schedule` has openings |
+| `rule` | enum | `sensor fault`, `blind dose`, `frost guard`, `recently irrigated`, `emergency`, `at field capacity`, `rain expected`, `refill`, `no need` |
+| `reason` | string | One sentence for people. Rain skips always contain "rain" (the Grafana water-savings panel looks for it) |
+| `valve_s`, `water_l` | number | Total valve time (= sum of the schedule) and litres |
+| `schedule` | array | `{start_at, duration_s 1-900}`: one command each, in order, never overlapping |
+| `diagnostics` | object | θ used, θ_refill / θ_FC / θ_WP, probe status, the air temperature used, the forecast used, the predicted quantiles, the tree's path |
+| `model` | object | `version` (→ `decisions.model_version`), `forecaster` (`bucket` or `quantile_forest`), `lookahead_h`, `ignored_inputs` |
+| `warnings` | array | `{code, message}`; codes `forecast_unavailable`, `short_window`, `no_valve_openings`, `probe_fault`, `stale_reading`, `air_temp_unavailable` |
+
+The schedule exists because one command opens the valve for at most 900 s (`commands`), and because
+the soil can absorb water more slowly than the emitters deliver it: a long dose is cut into pulses
+with a soak pause between them (cycle and soak). The caller sends each opening as a command at its
+`start_at`. A device rejects a command while the valve is open (rule 4, `busy`), so the caller
+sends the next opening only after `irrigation_finished` of the previous one, even if `start_at`
+has passed.
+
+### Errors
+
+Errors are `application/problem+json` (RFC 9457): `{"type", "title", "status", "detail"}`.
+
+| Status | When | Caller does |
+|---|---|---|
+| 400 | Body is not JSON or breaks the schema | Fix the request; do not irrigate |
+| 404 | `zone` not configured with a valve, or `device_id` without a probe calibration | Fix the configuration; do not irrigate |
+| 413 | Body over 256 KB | Send a shorter window |
+| 415 | Body not sent as `application/json` | Fix the request; do not irrigate |
+| 422 | Breaks a rule below | Fix the request; do not irrigate |
+| 500 / 503 | The service failed | Retry later; do not irrigate meanwhile |
+
+The weather forecast being unavailable is **not** an error: the model decides without it (it falls
+back to the current reading, like a threshold controller) and warns `forecast_unavailable`.
+A faulty probe is not an error either: it is a decision (`rule: sensor fault`, usually a hold).
+
+### Rules the schema cannot express
+
+Checked by `test_contracts.py`; the server answers 422 when a request breaks them.
+
+1. Every `readings[].ts` and `valve_openings[].started_at` lies within the 72 h before `decide_at`
+   (and not after it).
+2. No two readings have the same `ts`.
+3. `device_id` is installed in `zone` (`ML/config/devices.toml`). Checked by the server only:
+   `test_contracts.py` cannot know the configuration.
+4. In a response, `irrigate` is true exactly when `schedule` is not empty, `valve_s` equals the sum
+   of the schedule's `duration_s`, the schedule starts at or after `decided_at` and its openings do
+   not overlap, and `valid_until` is later than `decided_at`.
+
 
 ## Changing the contract
 

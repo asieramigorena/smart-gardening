@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/asieramigorena/smart-gardening/docs/contracts/decision_response.schema.json",
+  "title": "Irrigation decision",
+  "description": "Body of a 200 answer to POST /v1/decisions. The caller turns each schedule entry into one command (commands.schema.json) and publishes it at start_at.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "zone", "device_id", "decided_at", "valid_until", "irrigate", "rule", "reason",
+               "valve_s", "water_l", "schedule", "diagnostics", "model", "warnings"],
+  "properties": {
+    "schema_version": {
+      "description": "Contract version. Bumped on any breaking change.",
+      "const": 1
+    },
+    "zone": { "$ref": "readings.schema.json#/$defs/zone" },
+    "device_id": { "$ref": "readings.schema.json#/$defs/device_id" },
+    "decided_at": {
+      "description": "The request's decide_at, echoed.",
+      "$ref": "readings.schema.json#/$defs/utc_timestamp"
+    },
+    "valid_until": {
+      "description": "Ask again after this instant (one hour after decided_at). Later than decided_at.",
+      "$ref": "readings.schema.json#/$defs/utc_timestamp"
+    },
+    "irrigate": {
+      "description": "True when the schedule has at least one opening; false for every hold.",
+      "type": "boolean"
+    },
+    "rule": {
+      "description": "The rule of the behavior tree that decided.",
+      "enum": ["sensor fault", "blind dose", "frost guard", "recently irrigated", "emergency", "at field capacity",
+               "rain expected", "refill", "no need"]
+    },
+    "reason": {
+      "description": "One sentence for people (logs, the decisions table, Grafana). Rain skips always contain the word rain.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "valve_s": {
+      "description": "Total valve time of the decision, in seconds (0 when holding). Equals the sum of the schedule's durations.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 14400
+    },
+    "water_l": {
+      "description": "Water the schedule delivers, in litres.",
+      "type": "number",
+      "minimum": 0
+    },
+    "schedule": {
+      "description": "Valve openings to command, in time order, without overlap. Empty when holding. Openings of one pulse follow each other; pulses are separated by a soak pause so the soil can absorb the water.",
+      "type": "array",
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/opening" }
+    },
+    "diagnostics": { "$ref": "#/$defs/diagnostics" },
+    "model": { "$ref": "#/$defs/model" },
+    "warnings": {
+      "description": "Things the caller should know: the decision is still valid, but made with less information.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/warning" }
+    }
+  },
+  "$defs": {
+    "opening": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_at", "duration_s"],
+      "properties": {
+        "start_at": {
+          "description": "When to send the command, UTC; at or after decided_at.",
+          "$ref": "readings.schema.json#/$defs/utc_timestamp"
+        },
+        "duration_s": {
+          "description": "The command's duration_s.",
+          "$ref": "commands.schema.json#/properties/duration_s"
+        }
+      }
+    },
+    "moisture": {
+      "description": "Volumetric soil moisture, m³/m³.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "diagnostics": {
+      "description": "What the decision was based on, for dashboards and debugging. Not needed to act on the decision.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["theta_rz", "theta_refill", "theta_fc", "theta_wp", "probe_ok", "air_temp_c",
+                   "hours_since_good_reading", "hours_since_irrigation", "forecast", "predictions", "trace"],
+      "properties": {
+        "theta_rz": {
+          "description": "Root-zone moisture from the latest usable reading; null when the probe is faulty.",
+          "oneOf": [{ "$ref": "#/$defs/moisture" }, { "type": "null" }]
+        },
+        "theta_refill": { "description": "Lower edge of the target band.", "$ref": "#/$defs/moisture" },
+        "theta_fc": { "description": "Field capacity, upper edge of the band.", "$ref": "#/$defs/moisture" },
+        "theta_wp": { "description": "Wilting point.", "$ref": "#/$defs/moisture" },
+        "probe_ok": { "description": "False when the probe failed the quality checks.", "type": "boolean" },
+        "air_temp_c": {
+          "description": "Newest air temperature of the 3 h before decided_at (DHT11, °C), used by the frost guard; null when the sensor gave none in that time.",
+          "type": ["number", "null"],
+          "minimum": -40,
+          "maximum": 80
+        },
+        "hours_since_good_reading": { "type": ["number", "null"], "minimum": 0 },
+        "hours_since_irrigation": {
+          "description": "Null when no opening is in the window.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "forecast": {
+          "description": "The weather forecast the decision used; null when it was unavailable.",
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["issued_at", "rain_next_24h_mm", "rain_prob_max_24h", "et0_next_24h_mm"],
+              "properties": {
+                "issued_at": { "$ref": "readings.schema.json#/$defs/utc_timestamp" },
+                "rain_next_24h_mm": { "type": "number", "minimum": 0 },
+                "rain_prob_max_24h": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+                "et0_next_24h_mm": { "type": "number", "minimum": 0 }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "predictions": {
+          "description": "Forecast root-zone moisture without irrigation, per horizon. Empty when the probe is faulty or the forecast is unavailable.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["horizon_h", "q10", "q50"],
+            "properties": {
+              "horizon_h": { "type": "integer", "minimum": 1 },
+              "q10": { "$ref": "#/$defs/moisture" },
+              "q50": { "$ref": "#/$defs/moisture" }
+            }
+          }
+        },
+        "trace": {
+          "description": "The behavior tree's path: each node ticked, in the order it finished.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["node", "status"],
+            "properties": {
+              "node": { "type": "string", "minLength": 1 },
+              "status": { "enum": ["success", "failure"] }
+            }
+          }
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "forecaster", "lookahead_h", "ignored_inputs"],
+      "properties": {
+        "version": {
+          "description": "Version of the decision service and its settings; stored in decisions.model_version.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "forecaster": {
+          "description": "What predicted θ: the FAO-56 bucket stand-in, or the trained quantile forest.",
+          "enum": ["bucket", "quantile_forest"]
+        },
+        "lookahead_h": { "type": "integer", "minimum": 1 },
+        "ignored_inputs": {
+          "description": "Request fields accepted but not used by this model version (e.g. light).",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["soil_moisture", "light", "air_temp", "air_humidity"] }
+        }
+      }
+    },
+    "warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "enum": ["forecast_unavailable", "short_window", "no_valve_openings", "probe_fault", "stale_reading",
+                   "air_temp_unavailable"]
+        },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 }
+      }
+    }
+  }
+}

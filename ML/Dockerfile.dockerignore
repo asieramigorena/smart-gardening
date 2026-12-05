@@ -1,0 +1,15 @@
+# The build context is the whole repository: send only what the decision API image needs.
+*
+!ML/requirements-api.txt
+!ML/config/garden.toml
+!ML/config/devices.toml
+!ML/config/config.toml
+!ML/src/core/
+!ML/src/connectors/
+!ML/src/garden/
+!ML/src/training/
+!ML/src/control/
+!ML/src/service/
+!docs/contracts/*.schema.json
+!docs/contracts/decision_api.openapi.yaml
+**/__pycache__

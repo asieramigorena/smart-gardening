@@ -239,6 +239,39 @@ class FailsafeTest(ScenarioBase):
         self.assertEqual(d.trace[-1], ("irrigation", "success"))
 
 
+class FrostGuardTest(ScenarioBase):
+    def dry(self, air_temp_c, **kw) -> Observation:
+        return self.observe(self.refill - 0.02, q10=self.refill - 0.03, air_temp_c=air_temp_c, **kw)
+
+    def test_holds_near_freezing_even_when_dry(self):
+        d = self.ctl.decide(self.dry(1.0))
+        self.assertEqual((d.rule, d.valve_s, d.pulses), (Rule.FROST_GUARD, 0.0, ()))
+
+    def test_threshold_is_inclusive(self):
+        self.assertEqual(self.ctl.decide(self.dry(2.0)).rule, Rule.FROST_GUARD)
+
+    def test_waters_above_the_guard(self):
+        self.assertEqual(self.ctl.decide(self.dry(2.5)).rule, Rule.REFILL)
+
+    def test_missing_temperature_is_not_frost(self):
+        self.assertEqual(self.ctl.decide(self.dry(None)).rule, Rule.REFILL)
+
+    def test_blocks_the_blind_dose(self):
+        bb = self.ctl.blackboard(Observation(time=NOON, theta_rz=0.2))
+        outage = Observation(time=NOON, theta_rz=None, hours_since_good_reading=72, blind_deficit_mm=bb.raw_mm + 5,
+                             air_temp_c=0.5)
+        self.assertEqual(self.ctl.decide(outage).rule, Rule.FROST_GUARD)
+
+    def test_is_the_first_rule(self):
+        trace = self.ctl.decide(self.dry(1.0)).trace
+        self.assertEqual(trace[0], ("air ≤ 2 °C", "success"))
+        self.assertEqual(trace[-2:], (("frost guard", "success"), ("irrigation", "success")))
+
+    def test_threshold_comes_from_the_settings(self):
+        ctl = IrrigationController(self.zone, ControllerSettings(frost_guard_c=5.0))
+        self.assertEqual(ctl.decide(self.dry(4.0)).rule, Rule.FROST_GUARD)
+
+
 class ControllerSetupTest(unittest.TestCase):
     def test_validation(self):
         training_zone = Zone(key="t", name="t", role=ZoneRole.TRAINING, area_m2=1.0,
