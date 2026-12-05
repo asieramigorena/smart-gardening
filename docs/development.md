@@ -15,6 +15,7 @@ One-time setup, then everything runs from the scripts below in a terminal. Needs
 | `node/` | sensor node (MQTT publisher) | Raspberry Pi | `node/run.sh -m gardening_node.scheduler` |
 | `infra/` | Terraform (AWS) and the server's Docker Compose stack | AWS, EC2 | `infra/server/scripts/deploy.sh` |
 | `DB/` | migrations and the SQS → PostgreSQL ingestion service | server | `python -m ingest` |
+| `decision/` | decision service: asks the decision API every hour, stores `decisions`, publishes commands | server, container `decision` | `python -m decision [--once] [--dry-run]` |
 | `docs/contracts/` | message schemas shared by the node, ingest and tools | — | `test_contracts.py` |
 | `tools/` | reading simulator and end-to-end check | laptop | `simulate.py`, `e2e_check.py` |
 | `ML/src/` | production ML: data, training set, behavior tree | server (planned) | `ML/run.sh` |
@@ -57,7 +58,7 @@ underlines exactly what CI would fail on, and `.editorconfig` keeps whitespace c
 
 If you use VS Code, point the Python interpreter at `.venv/bin/python` and add each component's
 import root to `python.analysis.extraPaths`: `ML/src`, `ML/dashboard`, `node/src`, `DB/ingest`,
-`tools/simulator`, `tools/e2e_check`, `docs/contracts`. Suggestions that match CI: no
+`decision`, `tools/simulator`, `tools/e2e_check`, `docs/contracts`. Suggestions that match CI: no
 format-on-save for Python (CI checks no style, and reformatting would rewrite teammates' code),
 but format Terraform on save because CI runs `terraform fmt -check` (see
 [infra/README.md](../infra/README.md#editor-setup-vs-code)). Pylance's basic type checking reports

@@ -7,8 +7,9 @@
 # ML: pipeline, dashboard and research notebooks
 -r ML/requirements.txt
 
-# Backend: ingestion service, reading simulator, end-to-end check, message contracts
+# Backend: ingestion service, decision service, reading simulator, end-to-end check, message contracts
 -r DB/ingest/requirements.txt
+-r decision/requirements.txt
 -r tools/simulator/requirements.txt
 -r tools/e2e_check/requirements.txt
 -r docs/contracts/requirements.txt
