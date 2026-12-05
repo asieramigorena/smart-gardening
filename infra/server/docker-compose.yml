@@ -7,8 +7,10 @@
 # Nothing here is reachable from the Internet: the instance has no inbound rules, and ports are
 # published only on the server's loopback (reach them with an SSM tunnel, see README.md).
 #
-# Memory: the instance is a t3.small (2 GB). Limits below leave ~0.9 GB for the OS, Docker and
-# the services still to come. To grow, see "More memory" in README.md.
+# Memory: the instance is a t3.small (2 GB). The long-running services are limited to 1344 MB
+# (postgres 512 + ingest 128 + decision-api 192 + decision 256 + grafana 256; migrate and db-roles,
+# 64 MB each, exit before the others start), which leaves ~0.7 GB for the OS and Docker. To grow,
+# see "More memory" in README.md.
 
 name: smart-gardening
 
@@ -153,25 +155,43 @@ services:
           memory: 192m
     logging: *logging
 
-  # --- Decision service (Diego) -------------------------------------------------------------
-  # Once an hour per zone (except e2e-test): reads the last 72 h of readings and irrigation_events,
-  # POSTs them to http://decision-api:8080/v1/decisions, writes the decision, and publishes each
-  # schedule opening as a command with boto3 iot-data (instance role, iot:Publish on
-  # smart-gardening/*/commands), waiting for irrigation_finished between openings. See DB/README.md.
-  #
-  # decision:
-  #   build: { context: ../.., dockerfile: ML/<path>/Dockerfile }
-  #   restart: unless-stopped
-  #   environment:
-  #     AWS_REGION: ${AWS_REGION:?}
-  #     IOT_ENDPOINT: ${IOT_ENDPOINT:?}
-  #     DATABASE_URL: postgresql://app:${DB_APP_PASSWORD:?}@postgres:5432/smart_gardening
-  #   networks: [backend]
-  #   depends_on:
-  #     db-roles: { condition: service_completed_successfully }
-  #     decision-api: { condition: service_healthy }
-  #   deploy: { resources: { limits: { memory: 256m } } }
-  #   logging: *logging
+  # --- Decision service (Andrei) ------------------------------------------------------------
+  # Every DECISION_INTERVAL_MIN (default 60), for each device outside the e2e-test zone: reads the
+  # last 72 h of readings and valve openings, POSTs them to the decision API, stores the answer in
+  # `decisions`, and publishes each schedule opening as a command with boto3 iot-data (instance
+  # role, iot:Publish on smart-gardening/*/commands), waiting for irrigation_finished in between.
+  # See decision/README.md. Dry run on the server:
+  #   docker compose --env-file /opt/smart-gardening/.env run --rm --no-deps decision --once --dry-run
+  decision:
+    build:
+      context: ../..
+      dockerfile: decision/Dockerfile
+    image: smart-gardening/decision:local
+    restart: unless-stopped
+    environment:
+      AWS_REGION: ${AWS_REGION:?run scripts/fetch-secrets.sh}
+      IOT_ENDPOINT: ${IOT_ENDPOINT:?run scripts/fetch-secrets.sh}
+      DATABASE_URL: postgresql://app:${DB_APP_PASSWORD:?}@postgres:5432/smart_gardening
+      DECISION_API_URL: http://decision-api:8080
+      DECISION_INTERVAL_MIN: ${DECISION_INTERVAL_MIN:-60}
+      LOG_LEVEL: ${DECISION_LOG_LEVEL:-INFO}
+    networks: [backend]
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
+      decision-api:
+        condition: service_healthy
+    # SIGTERM cancels the pending openings at once; this covers an API call in flight (30 s timeout).
+    stop_grace_period: 45s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    logging: *logging
 
   # --- Grafana (Sara) -----------------------------------------------------------------------
   # Datasource: host postgres:5432, database smart_gardening, user grafana (read-only),
