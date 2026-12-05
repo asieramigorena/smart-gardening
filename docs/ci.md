@@ -9,9 +9,10 @@ than the automatic `GITHUB_TOKEN`, which is read-only.
 | Workflow file | Check name | Runs when | What it does |
 |---|---|---|---|
 | `.github/workflows/security.yml` | `Security / gitleaks` | Always | Scans the new commits for secrets (API keys, tokens, passwords) with gitleaks. |
-| `.github/workflows/python.yml` | `Python / lint` | `node/`, `ML/`, `DB/`, `tools/` or `docs/contracts/` changed | `ruff check` with real-error rules only (syntax errors, undefined names, unused imports). No style rules. |
+| `.github/workflows/python.yml` | `Python / lint` | `node/`, `ML/`, `DB/`, `decision/`, `tools/` or `docs/contracts/` changed | `ruff check` with real-error rules only (syntax errors, undefined names, unused imports). No style rules. |
 | `.github/workflows/python.yml` | `Python / contracts` | `docs/contracts/` changed | Runs `docs/contracts/test_contracts.py` (unittest + jsonschema): the message schemas are valid draft 2020-12, valid examples pass and invalid ones fail. |
 | `.github/workflows/python.yml` | `Python / ingest` | `DB/`, `tools/` or `docs/contracts/` changed | Unit tests (unittest) of the ingestion service (`DB/ingest/tests`, SQS and PostgreSQL mocked), of the simulator (`tools/simulator`) and of the end-to-end check (`tools/e2e_check`, AWS and PostgreSQL mocked). |
+| `.github/workflows/python.yml` | `Python / decision` | `decision/` or `docs/contracts/` changed | Unit tests (unittest) of the decision service (`decision/tests`): request building, validation of requests, answers and commands against the contract schemas, the `decisions` row, API errors, schedule execution, shutdown and `--dry-run`. The decision API, PostgreSQL and AWS IoT are mocked; no network and no secrets needed. |
 | `.github/workflows/python.yml` | `Python / node` | `node/` or `docs/contracts/` changed | Unit tests (unittest) of the Raspberry Pi node (`node/tests`): config, readings message against the contract, sensor failures and DHT11 decoding. No hardware and no network needed. |
 | `.github/workflows/python.yml` | `Python / ml` | `ML/` or `docs/contracts/` changed | Unit tests (unittest) of the ML code (`ML/tests`): garden model, training set, behavior tree controller (its command limits come from `docs/contracts/commands.schema.json`) and bucket forecaster. No network and no secrets needed; the dashboard inference tests are skipped because they need `data/dashboard/app`, which is built from downloaded data. |
 | `.github/workflows/infra.yml` | `Infra / terraform` | `infra/` changed | `terraform fmt -check`, then `terraform init -backend=false`, `terraform validate` and `tflint` in each root module (`infra/bootstrap`, `infra/main`). |
@@ -26,11 +27,12 @@ Configure these as required status checks in the branch protection rules of `dev
 - `Python / lint`
 - `Python / contracts`
 - `Python / ingest`
+- `Python / decision`
 - `Python / node`
 - `Python / ml`
 - `Infra / terraform`
 
-All seven can be required even though the Python and Infra jobs only run on some PRs (see below).
+All eight can be required even though the Python and Infra jobs only run on some PRs (see below).
 
 ## Design decisions
 
@@ -62,6 +64,7 @@ break CI without a code change:
 | Python | 3.11 (Raspberry Pi OS Bookworm) | `python.yml` |
 | jsonschema | 4.26.0 (+ rfc3339-validator 0.1.4) | `docs/contracts/requirements.txt` |
 | Ingestion dependencies (boto3, psycopg, jsonschema) | see file | `DB/ingest/requirements.txt` |
+| Decision service dependencies (same versions as the ingestion service) | see file | `decision/requirements.txt` |
 | End-to-end check dependencies (same versions as the ingestion service) | see file | `tools/e2e_check/requirements.txt` |
 | Node dependencies (installed with `--no-deps`, as on the Pi) | see file | `node/requirements.txt` |
 | ML dependencies (not pinned yet) | see file | `ML/requirements.txt` |
@@ -86,7 +89,7 @@ not rescan the full history on every run. To scan the full history, run it local
 
 ```sh
 # Python lint (same command as CI)
-pipx run --spec ruff==0.17.5 ruff check node ML DB tools docs/contracts --select E4,E7,E9,F
+pipx run --spec ruff==0.17.5 ruff check node ML DB decision tools docs/contracts --select E4,E7,E9,F
 
 # Message contract test (in a virtualenv)
 pip install -r docs/contracts/requirements.txt
@@ -97,6 +100,10 @@ pip install -r DB/ingest/requirements.txt -r tools/e2e_check/requirements.txt
 python -m unittest discover -s DB/ingest/tests -t DB/ingest
 python -m unittest discover -s tools/simulator
 python -m unittest discover -s tools/e2e_check
+
+# Decision service tests (in a virtualenv)
+pip install -r decision/requirements.txt
+python -m unittest discover -s decision/tests -t decision
 
 # Node tests (in a virtualenv; --no-deps as on the Pi, see node/setup.sh)
 pip install --no-deps -r node/requirements.txt

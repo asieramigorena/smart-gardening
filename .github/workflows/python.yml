@@ -2,7 +2,7 @@ name: Python
 
 # No `paths` filter on the triggers: a workflow skipped by `paths` never reports a status,
 # which would block PRs if `Python / lint`, `Python / contracts`, `Python / ingest`,
-# `Python / node` or `Python / ml` is a required check. The `changes` job decides instead, and a
+# `Python / decision`, `Python / node` or `Python / ml` is a required check. The `changes` job decides instead, and a
 # skipped job counts as passed.
 on:
   pull_request:
@@ -29,6 +29,7 @@ jobs:
       python: ${{ steps.filter.outputs.python }}
       contracts: ${{ steps.filter.outputs.contracts }}
       ingest: ${{ steps.filter.outputs.ingest }}
+      decision: ${{ steps.filter.outputs.decision }}
       node: ${{ steps.filter.outputs.node }}
       ml: ${{ steps.filter.outputs.ml }}
     steps:
@@ -49,6 +50,7 @@ jobs:
               - "node/**"
               - "ML/**"
               - "DB/**"
+              - "decision/**"
               - "tools/**"
               - "docs/contracts/**"
               - ".github/workflows/python.yml"
@@ -59,6 +61,12 @@ jobs:
             ingest:
               - "DB/**"
               - "tools/**"
+              - "docs/contracts/**"
+              - ".github/workflows/python.yml"
+            # The decision service validates its requests, the API's answers and its commands against
+            # the contract schemas.
+            decision:
+              - "decision/**"
               - "docs/contracts/**"
               - ".github/workflows/python.yml"
             # The node validates its readings against the contract schemas before sending.
@@ -95,7 +103,7 @@ jobs:
 
       # Real errors only (syntax errors, undefined names, unused imports...), no style rules.
       - name: Lint
-        run: ruff check node ML DB tools docs/contracts --select E4,E7,E9,F --output-format=github
+        run: ruff check node ML DB decision tools docs/contracts --select E4,E7,E9,F --output-format=github
 
   contracts:
     name: contracts
@@ -154,6 +162,31 @@ jobs:
       # AWS and PostgreSQL are mocked.
       - name: Test end-to-end check
         run: python -m unittest discover -s tools/e2e_check -v
+
+  decision:
+    name: decision
+    needs: changes
+    if: needs.changes.outputs.decision == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      # Pinned in decision/requirements.txt.
+      - name: Install dependencies
+        run: pip install -r decision/requirements.txt
+
+      # The decision API, PostgreSQL and AWS IoT are mocked: no network, no database, no AWS.
+      - name: Test decision service
+        run: python -m unittest discover -s decision/tests -t decision -v
 
   node:
     name: node

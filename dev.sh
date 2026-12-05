@@ -39,7 +39,7 @@ Environment
 
 Checks (same commands and pinned versions as .github/workflows)
   lint                  ruff, CI's rule set
-  test [suite...]       unit tests; suites: ml node contracts ingest simulator e2e (default: all)
+  test [suite...]       unit tests; suites: ml node contracts ingest decision simulator e2e (default: all)
   test ingest-db        the ingestion store against the local dev database (needs services up)
   terraform             fmt -check, validate and tflint on infra/ (needs terraform, tflint)
   secrets               gitleaks over the working tree (needs gitleaks)
@@ -70,6 +70,10 @@ run_suite() {
       need_uv; bold "== contracts (docs/contracts)"
       uv run -q --no-project --python "$CI_PYTHON" --with-requirements docs/contracts/requirements.txt \
         python -m unittest discover -s docs/contracts -p "test_*.py" ;;
+    decision)
+      need_uv; bold "== decision (decision/tests)"
+      uv run -q --no-project --python "$CI_PYTHON" --with-requirements decision/requirements.txt \
+        python -m unittest discover -s decision/tests -t decision ;;
     ingest|simulator|e2e|ingest-db)
       need_uv
       local args
@@ -86,13 +90,13 @@ run_suite() {
         uv run -q --no-project --python "$CI_PYTHON" \
           --with-requirements DB/ingest/requirements.txt --with-requirements tools/e2e_check/requirements.txt \
           python -m unittest discover "${args[@]}" ;;
-    *) fail "unknown suite '$1' (ml node contracts ingest simulator e2e ingest-db)" ;;
+    *) fail "unknown suite '$1' (ml node contracts ingest decision simulator e2e ingest-db)" ;;
   esac
 }
 
 cmd_test() {
   local suites=("$@")
-  [ ${#suites[@]} -eq 0 ] && suites=(ml node contracts ingest simulator e2e)
+  [ ${#suites[@]} -eq 0 ] && suites=(ml node contracts ingest decision simulator e2e)
   local failed=()
   for s in "${suites[@]}"; do
     run_suite "$s" || failed+=("$s")
@@ -104,8 +108,8 @@ cmd_test() {
 
 cmd_lint() {
   bold "== ruff (CI rule set)"
-  if have uvx; then uvx -q "$RUFF" check node ML DB tools docs/contracts --select E4,E7,E9,F
-  elif [ -x "$REPO/.venv/bin/ruff" ]; then "$REPO/.venv/bin/ruff" check node ML DB tools docs/contracts --select E4,E7,E9,F
+  if have uvx; then uvx -q "$RUFF" check node ML DB decision tools docs/contracts --select E4,E7,E9,F
+  elif [ -x "$REPO/.venv/bin/ruff" ]; then "$REPO/.venv/bin/ruff" check node ML DB decision tools docs/contracts --select E4,E7,E9,F
   else fail "ruff not found: run ./dev.sh setup"; fi
 }
 
