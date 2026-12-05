@@ -23,6 +23,17 @@ cd /opt/smart-gardening/repo/infra/server
 alias dc='sudo docker compose --env-file /opt/smart-gardening/.env'
 ```
 
+## The two nodes
+
+| Node | Zone | Notes |
+|---|---|---|
+| `pi-01` | `bed-1` (Bed 1) | The first node |
+| `pi-02` | `bed-2` (Bed 2) | Added for the demo: migration `20261205180000_add_bed2_pi02.sql`, `var.devices`, provisioned with `node/provision.sh <ssh-host> pi-02 bed-2` (see [Adding a node](../../infra/README.md#adding-a-node)) |
+
+Every per-node command below has a `pi-02` / `bed-2` twin: **always pass both `--device` and
+`--zone`**, and keep them paired (`pi-02` only ever with `bed-2`). A command for the wrong zone is
+rejected by the Pi or, for the simulator, stores readings in the wrong bed.
+
 ## Tunnels
 
 Nothing on the server is reachable from the Internet; PostgreSQL and Grafana are reached through
@@ -61,8 +72,12 @@ code 0 = no failures.
 ```sh
 python tools/e2e_check/e2e_check.py                 # full check (publishes a test reading)
 python tools/e2e_check/e2e_check.py --skip-publish  # read-only
-python tools/e2e_check/e2e_check.py --command       # + 10 s irrigation of bed-1 by pi-01
+python tools/e2e_check/e2e_check.py --command --device pi-01 --zone bed-1   # + 10 s irrigation of bed-1
+python tools/e2e_check/e2e_check.py --command --device pi-02 --zone bed-2   # + 10 s irrigation of bed-2
 ```
+
+Step b checks each node on its own: it fails naming the node that is stale or has never sent
+(e.g. `1 of 2 devices stale: pi-02 1h 00m ago`), even if the other one is fresh.
 
 The test reading is sent as device `e2e-check` in zone `e2e-test`, a test-only zone with no
 valve, so it never mixes with `bed-1`. Grafana panels and the decision service must exclude
@@ -75,15 +90,15 @@ Do the whole list **the day before** (time to fix things) and again **one hour b
 
 | # | Check | How | Expected |
 |---|---|---|---|
-| 1 | Pi powered, online and running the node | On the Pi: `systemctl status smart-gardening-node`, `journalctl -u smart-gardening-node -n 20` | `active (running)`, a reading published every interval, no errors |
-| 2 | Pi clock in sync | On the Pi: `timedatectl` | `System clock synchronized: yes`. If not: `sudo systemctl restart systemd-timesyncd` and check again after a minute. A wrong clock makes readings land in the wrong place in Grafana and makes commands arrive already expired |
+| 1 | Both Pis powered, online and running the node | On each Pi: `systemctl status smart-gardening-node`, `journalctl -u smart-gardening-node -n 20` | `active (running)`, a reading published every interval, no errors |
+| 2 | Pi clocks in sync | On each Pi: `timedatectl` | `System clock synchronized: yes`. If not: `sudo systemctl restart systemd-timesyncd` and check again after a minute. A wrong clock makes readings land in the wrong place in Grafana and makes commands arrive already expired |
 | 3 | Server stack healthy | On the server: `dc ps -a` | `postgres`, `ingest`, `decision-api` and `decision` `(healthy)`, `grafana` up, `migrate` and `db-roles` `Exited (0)`. `decision` may be stopped on purpose: see [Decision service: start order](#decision-service-start-order) |
 | 3a | Decision API healthy | On the server: `curl -s localhost:8080/healthz`; from the laptop, `e2e_check.py --skip-publish` step f (with the 18080 tunnel) | `{"status": "ok", "version": "decision-…"}` / step f OK |
 | 3b | Decision service running and deciding | On the server: `dc ps decision`, `dc logs --tail=20 decision`; `e2e_check.py --skip-publish` step g | `Up … (healthy)`; a `decision stored` line in the last hour; step g OK. SQL below |
-| 4 | Latest reading is recent | `e2e_check.py --skip-publish` step b | OK; newest reading of `pi-01` a few minutes old at most. The line also warns if the device clock is off |
+| 4 | Latest reading of each node is recent | `e2e_check.py --skip-publish` step b | OK (`2 devices fresh`); `pi-01` and `pi-02` each a few minutes old at most. A FAIL names the stale node. Each line also warns if that device's clock is off |
 | 5 | Grafana opens | Grafana tunnel, browse to `http://localhost:3000`, log in | Dashboard with data from the last hour |
 | 6 | DLQ empty | `e2e_check.py` step e | OK (`DLQ 0`). Otherwise see [Messages in the DLQ](#messages-in-the-dlq) |
-| 7 | Whole chain green | `e2e_check.py` (and `--command`, which waters `bed-1` for 10 s) | `RESULT: OK`, exit code 0 |
+| 7 | Whole chain green | `e2e_check.py`, then `--command --device pi-01 --zone bed-1` and `--command --device pi-02 --zone bed-2` (10 s of water each) | `RESULT: OK`, exit code 0, each time |
 | 8 | Laptop ready | Session Manager plugin installed, AWS profile works (`aws sts get-caller-identity`), repo on `main` or the demo branch, virtualenv active | |
 
 Latest decision of each zone (PostgreSQL tunnel, `psql` as in [Grafana does not open](#grafana-does-not-open)):
@@ -155,7 +170,7 @@ table below.
 |---|---|
 | `decision stored` | One decision: `irrigate`, `rule`, `valve_s`, `water_l`, `openings`, `reason`, `command_id` |
 | `decision warning` | A warning of the API's answer (`code`, `message`): table below |
-| `command published` | One opening of the schedule sent to `smart-gardening/pi-01/commands` (`opening` n `of` m) |
+| `command published` | One opening of the schedule sent to `smart-gardening/<device>/commands` (`pi-01` or `pi-02`; `opening` n `of` m) |
 | `irrigation finished` | The Pi reported `irrigation_finished` for it; the next opening follows |
 | `schedule ended` | `outcome`: `completed`; `expired` (not started: `valid_until` had passed); `rejected`, `timeout` (no `irrigation_finished` in `duration_s` + 5 min: Pi offline?) or `publish_failed`, which cancel the rest; `stopped` (shutdown) |
 | `zone skipped: …` | The zone is still watering (previous schedule or an opening without `irrigation_finished`) |
@@ -189,7 +204,8 @@ Order:
 1. **Architecture** (1 min): Pi → MQTT/TLS with a device certificate → IoT Core → rule → SQS
    (+ DLQ) → ingestion → PostgreSQL → Grafana; decision service → IoT Core → Pi. No open ports
    on the server; access only through SSM.
-2. **The Pi and its sensors**: show the hardware and the node logs (`journalctl -u smart-gardening-node -f`).
+2. **The Pis and their sensors**: show the hardware of both nodes (`pi-01` in `bed-1`, `pi-02` in
+   `bed-2`) and the node logs (`journalctl -u smart-gardening-node -f`).
 3. **Live data in Grafana**: soil moisture, temperature, humidity and light. Water the pot or
    cover the light sensor and wait for the next reading (logs of terminal 3, then Grafana).
 4. **The full cycle: reading → decision → command → LED → events.**
@@ -213,9 +229,10 @@ Order:
 
    ```sh
    python tools/e2e_check/e2e_check.py --command --device pi-01 --zone bed-1
+   python tools/e2e_check/e2e_check.py --command --device pi-02 --zone bed-2   # the second bed
    ```
 
-   The LED turns on for 10 s; step d prints `irrigation_started` and `irrigation_finished`, which
+   The LED of that Pi turns on for 10 s; step d prints `irrigation_started` and `irrigation_finished`, which
    also appear in `irrigation_events` / Grafana.
 6. **Robustness**: send a message that breaks the contract and show that it ends up in the DLQ
    with its reason, not in the database:
@@ -243,16 +260,17 @@ Order:
 1. Quick fixes (2 min max): power, network (switch to the hotspot), `sudo systemctl restart smart-gardening-node`,
    `journalctl -u smart-gardening-node -n 50` (a certificate or endpoint error means a config problem,
    not something to fix live).
-2. Otherwise, **use the simulator** as `pi-01`. It publishes contract-valid readings through
+2. Otherwise, **use the simulator** as the node that is down (step b names it). It publishes contract-valid readings through
    IoT Core with your AWS credentials, so the rest of the chain is exactly the same. Say that the
    data is simulated.
 
    ```sh
    python tools/simulator/simulate.py --device pi-01 --zone bed-1 --count 0 --interval 30   # Ctrl+C to stop
+   python tools/simulator/simulate.py --device pi-02 --zone bed-2 --count 0 --interval 30   # if pi-02 is down
    ```
 
    Stop it if the Pi comes back. It does not disconnect the Pi (it uses HTTPS, not an MQTT
-   client ID), but both would write readings for `pi-01`. While it runs, stop the decision
+   client ID), but both would write readings for the same device. While it runs, stop the decision
    service (`dc stop decision`): it would decide on simulated data and send commands that nobody
    receives. Start it again when the Pi is back ([start order](#decision-service-start-order)).
 3. Commands cannot be shown without the Pi: show the command being published (step d prints its
@@ -304,9 +322,10 @@ when ingestion is back. Check with `e2e_check.py` step e (ingest queue going dow
           soil_moisture_raw, soil_moisture, air_temp, air_humidity, light
    FROM readings ORDER BY device_id, ts DESC;
 
-   -- Last hour of pi-01
-   SELECT ts, soil_moisture_raw, air_temp, air_humidity, light
-   FROM readings WHERE device_id = 'pi-01' AND ts > now() - interval '1 hour' ORDER BY ts;
+   -- Last hour of each node
+   SELECT device_id, ts, soil_moisture_raw, air_temp, air_humidity, light
+   FROM readings WHERE device_id IN ('pi-01', 'pi-02') AND ts > now() - interval '1 hour'
+   ORDER BY device_id, ts;
 
    -- Latest decisions and the events of their commands
    SELECT d.decided_at, d.zone_id, d.irrigate, d.duration_s, d.reason, e.type, e.ts
@@ -326,6 +345,7 @@ when ingestion is back. Check with `e2e_check.py` step e (ingest queue going dow
 
    ```sh
    python tools/e2e_check/e2e_check.py --command --device pi-01 --zone bed-1
+   python tools/e2e_check/e2e_check.py --command --device pi-02 --zone bed-2
    ```
 
    If step d fails with `rejected (reason: busy)`, the zone is already being watered (by an

@@ -6,7 +6,7 @@ before a demo ([`docs/runbooks/demo.md`](../../docs/runbooks/demo.md)) or after 
 | Step | Checks | FAIL / WARN when |
 |---|---|---|
 | a. Server | The running instance tagged `Name=smart-gardening-server` is `Online` in SSM | Not running, not registered or not Online |
-| b. Readings | Latest reading of each device and how long ago it arrived | FAIL if the newest one from a real device is older than `--max-age-min` (15), or the database is unreachable |
+| b. Readings | Latest reading of each registered device (`devices` with a zone) and how long ago it arrived | FAIL if any real device's latest reading is older than `--max-age-min` (15) or it has sent none yet (the summary names each one), or the database is unreachable |
 | c. Ingest path | Publishes a test reading (simulator payload, unique millisecond `ts`) as device `e2e-check` in zone `e2e-test` through IoT Core and waits up to `--timeout` (60 s) for it in `readings` | It does not arrive |
 | d. Command | Only with `--command`: publishes a 10 s `irrigate` command (validated against `docs/contracts/commands.schema.json`, expires in 2 min) to `--device`/`--zone` (`pi-01`/`bed-1`) and waits for `irrigation_started` and `irrigation_finished` with its `command_id` | Missing events, or `command_rejected` |
 | e. Queues | Messages in `smart-gardening-ingest` and its DLQ | WARN if the DLQ is not empty (prints the command to read them) |
@@ -32,6 +32,7 @@ aws ssm start-session --profile smart-gardening --region eu-south-2 --target <in
 python tools/e2e_check/e2e_check.py                  # full check
 python tools/e2e_check/e2e_check.py --skip-publish   # read-only, publishes nothing
 python tools/e2e_check/e2e_check.py --command --device pi-01 --zone bed-1   # --zone: step d only
+python tools/e2e_check/e2e_check.py --command --device pi-02 --zone bed-2   # the second node
 python tools/e2e_check/e2e_check.py --help
 ```
 
@@ -60,8 +61,13 @@ port answers but is not the project database, the script says so ("not the proje
   `e2e-test` (`--test-zone`), never in a real zone. That zone and device are created by the
   migration `DB/migrations/20261126110000_add_e2e_test_zone.sql`; the zone has no valve and
   Grafana and the decision service exclude it (see [`DB/README.md`](../../DB/README.md)).
-  Step b lists test readings but ignores them for the freshness verdict, so a recent test
+  Step b lists the test device but ignores it for the freshness verdict, so a recent test
   reading cannot hide a dead Pi. `--zone` only applies to the command of step d.
+- Step b checks every device with a zone in `devices`, the same set the decision service
+  decides for, so each node is checked on its own: one fresh Pi cannot hide a dead one
+  (`1 of 2 devices stale: pi-02 1h 00m ago`). A device registered by its migration but not yet
+  sending shows `no readings yet` and fails the step. A node taken out of service keeps failing
+  it until a migration clears its zone (`UPDATE devices SET zone_id = NULL WHERE id = '...'`).
 - Your IAM user needs `ssm:DescribeInstanceInformation`, `ec2:DescribeInstances`,
   `ssm:GetParameter` on `/smart-gardening/*`, `sqs:GetQueueAttributes` on the two queues, and
   `iot:Publish` on `smart-gardening/*/readings` (step c) and `smart-gardening/*/commands`
