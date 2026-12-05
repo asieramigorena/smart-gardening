@@ -29,6 +29,11 @@ def reading_row(device: str, age_s: float, skew_s: float = 1.0, zone: str = "bed
             "age_s": age_s, "skew_s": skew_s}
 
 
+def silent_row(device: str, zone: str = "bed-2") -> dict:
+    """A registered device that has sent no reading yet."""
+    return {"device_id": device, "zone_id": zone, "ts": None, "age_s": None, "skew_s": None}
+
+
 def decision_row(zone: str, age_s: float, irrigate: bool = False,
                  reason: str = "rain expected: 12 mm of rain covers the dose: hold.", water_l=0) -> dict:
     return {"zone_id": zone, "decided_at": NOW - timedelta(seconds=age_s), "irrigate": irrigate,
@@ -214,19 +219,60 @@ class ReadingsTests(unittest.TestCase):
         self.assertEqual(e2e.check_readings(FakeDb([reading_row("pi-01", 15 * 60 + 1)]), 15, "e2e-check").status, e2e.FAIL)
         self.assertEqual(e2e.check_readings(FakeDb([reading_row("pi-01", 25 * 60)]), 30, "e2e-check").status, e2e.OK)
 
-    def test_newest_device_decides(self):
-        rows = [reading_row("pi-01", 3600), reading_row("pi-02", 60)]
+    def test_every_device_must_be_fresh(self):
+        rows = [reading_row("pi-01", 120), reading_row("pi-02", 300, zone="bed-2")]
         result = e2e.check_readings(FakeDb(rows), 15, "e2e-check")
         self.assertEqual(result.status, e2e.OK)
-        self.assertIn("pi-02", result.summary)
+        self.assertEqual(result.summary, "2 devices fresh, oldest pi-02 5m 00s ago (limit 15 min)")
         self.assertEqual(len(result.details), 2)
+
+    def test_one_stale_device_fails_and_is_named(self):
+        rows = [reading_row("pi-01", 60), reading_row("pi-02", 3600, zone="bed-2")]
+        result = e2e.check_readings(FakeDb(rows), 15, "e2e-check")
+        self.assertEqual(result.status, e2e.FAIL)
+        self.assertEqual(result.summary, "1 of 2 devices stale: pi-02 1h 00m ago (limit 15 min)")
+        self.assertNotIn("pi-01", result.summary)
+        stale_lines = [line for line in result.details if "STALE" in line]
+        self.assertEqual(len(stale_lines), 1)
+        self.assertIn("pi-02", stale_lines[0])
+
+    def test_a_fresh_device_does_not_hide_a_stale_one(self):
+        """The old check passed if the newest reading overall was fresh."""
+        rows = [reading_row("pi-01", 3600), reading_row("pi-02", 60, zone="bed-2")]
+        result = e2e.check_readings(FakeDb(rows), 15, "e2e-check")
+        self.assertEqual(result.status, e2e.FAIL)
+        self.assertIn("pi-01 1h 00m ago", result.summary)
+
+    def test_every_stale_device_is_listed_oldest_first(self):
+        rows = [reading_row("pi-01", 1800), reading_row("pi-02", 7200, zone="bed-2")]
+        result = e2e.check_readings(FakeDb(rows), 15, "e2e-check")
+        self.assertEqual(result.status, e2e.FAIL)
+        self.assertIn("2 of 2 devices stale: pi-02 2h 00m ago, pi-01 30m 00s ago", result.summary)
+
+    def test_registered_device_without_readings_fails(self):
+        rows = [reading_row("pi-01", 60), silent_row("pi-02")]
+        result = e2e.check_readings(FakeDb(rows), 15, "e2e-check")
+        self.assertEqual(result.status, e2e.FAIL)
+        self.assertIn("pi-02 never", result.summary)
+        self.assertIn("pi-02        zone bed-2    no readings yet  STALE", result.details)
+        self.assertTrue(result.details[1].startswith("pi-02"))  # after the devices with readings
+        self.assertTrue(any("provision.sh" in line for line in result.details))
 
     def test_test_device_does_not_hide_a_dead_pi(self):
         rows = [reading_row("pi-01", 3600), reading_row("e2e-check", 10, zone="e2e-test")]
         result = e2e.check_readings(FakeDb(rows), 15, "e2e-check")
         self.assertEqual(result.status, e2e.FAIL)
         self.assertIn("pi-01", result.summary)
+        self.assertIn("1 of 1 device stale", result.summary)
         self.assertTrue(any("not counted" in line for line in result.details))
+
+    def test_a_stale_test_device_does_not_fail(self):
+        rows = [reading_row("pi-01", 60), reading_row("e2e-check", 86400, zone="e2e-test"),
+                silent_row("pi-99", zone="e2e-test")]
+        result = e2e.check_readings(FakeDb(rows), 15, "e2e-check")
+        self.assertEqual(result.status, e2e.OK)
+        self.assertEqual(result.summary, "1 device fresh, oldest pi-01 1m 00s ago (limit 15 min)")
+        self.assertEqual(sum("not counted" in line for line in result.details), 2)
 
     def test_any_device_in_the_test_zone_does_not_count(self):
         rows = [reading_row("pi-01", 3600), reading_row("pi-99", 10, zone="e2e-test")]
@@ -234,9 +280,11 @@ class ReadingsTests(unittest.TestCase):
         self.assertEqual(result.status, e2e.FAIL)
         self.assertIn("pi-01", result.summary)
 
-    def test_no_readings(self):
+    def test_no_devices(self):
         self.assertEqual(e2e.check_readings(FakeDb([]), 15, "e2e-check").status, e2e.FAIL)
-        self.assertEqual(e2e.check_readings(FakeDb([reading_row("e2e-check", 5)]), 15, "e2e-check").status, e2e.FAIL)
+        result = e2e.check_readings(FakeDb([reading_row("e2e-check", 5)]), 15, "e2e-check")
+        self.assertEqual(result.status, e2e.FAIL)
+        self.assertIn("no real devices", result.summary)
 
     def test_clock_skew_is_flagged(self):
         result = e2e.check_readings(FakeDb([reading_row("pi-01", 60, skew_s=-3600)]), 15, "e2e-check")
@@ -594,6 +642,14 @@ class RunTests(unittest.TestCase):
         results, _, _, _ = self.run_check(["--skip-publish"], session=FakeSession(ping="ConnectionLost"))
         self.assertEqual(results[0].status, e2e.FAIL)
         self.assertEqual(e2e.exit_code(results), 1)
+
+    def test_second_node_stale_fails_the_run(self):
+        db = FakeDb([reading_row("pi-01", 60), reading_row("pi-02", 3600, zone="bed-2")])
+        results, _, out, _ = self.run_check(["--skip-publish"], db=db)
+        self.assertEqual(results[1].status, e2e.FAIL)
+        self.assertIn("pi-02", results[1].summary)
+        self.assertEqual(e2e.exit_code(results), 1)
+        self.assertIn("stale: pi-02", out)
 
     def test_stale_readings_fail(self):
         results, _, _, _ = self.run_check(["--skip-publish", "--max-age-min", "5"],

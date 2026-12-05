@@ -3,8 +3,8 @@
 Steps (each prints OK, WARN, FAIL or SKIP):
 
   a. Server   the project's EC2 instance is Online in SSM.
-  b. Readings latest reading of each device in PostgreSQL; FAIL if the newest one (from a real
-              device) is older than --max-age-min.
+  b. Readings latest reading of each registered device in PostgreSQL; FAIL naming every real
+              device whose latest reading is older than --max-age-min or that has sent none.
   c. Ingest   publishes a test reading (device e2e-check, zone e2e-test) through IoT Core and
               waits for it in `readings`.
   d. Command  (only with --command) publishes a 10 s irrigation command and waits for
@@ -26,6 +26,7 @@ Examples:
   python tools/e2e_check/e2e_check.py
   python tools/e2e_check/e2e_check.py --skip-publish          # read-only
   python tools/e2e_check/e2e_check.py --command --device pi-01 --zone bed-1   # --zone: step d only
+  python tools/e2e_check/e2e_check.py --command --device pi-02 --zone bed-2
 """
 
 from __future__ import annotations
@@ -105,6 +106,10 @@ def format_age(seconds: float) -> str:
     if seconds < 86400:
         return f"{seconds // 3600}h {seconds % 3600 // 60:02d}m"
     return f"{seconds // 86400}d {seconds % 86400 // 3600}h"
+
+
+def plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
 
 def wait_for(predicate: Callable[[], object], timeout: float, interval: float = 2.0,
@@ -199,14 +204,22 @@ class Database:
             raise DatabaseUnavailable(str(exc).strip().splitlines()[0] if str(exc).strip() else repr(exc)) from exc
 
     def latest_readings(self) -> list[dict]:
-        """Last reading of each device: ts, age of received_at (server clock) and received_at - ts."""
+        """Every device with a zone (the ones the decision service decides for, plus the test device)
+        and its last reading: ts, age of received_at (server clock) and received_at - ts. ts, age_s
+        and skew_s are None for a device that has sent no reading yet."""
         rows = self.conn.execute(
-            """SELECT DISTINCT ON (device_id)
-                      device_id, zone_id, ts,
-                      extract(epoch FROM now() - received_at)::float AS age_s,
-                      extract(epoch FROM received_at - ts)::float AS skew_s
-               FROM readings
-               ORDER BY device_id, received_at DESC"""
+            """SELECT d.id, d.zone_id, r.ts,
+                      extract(epoch FROM now() - r.received_at)::float AS age_s,
+                      extract(epoch FROM r.received_at - r.ts)::float AS skew_s
+               FROM devices d
+               LEFT JOIN LATERAL (
+                 SELECT ts, received_at FROM readings
+                 WHERE device_id = d.id
+                 ORDER BY received_at DESC
+                 LIMIT 1
+               ) r ON true
+               WHERE d.zone_id IS NOT NULL
+               ORDER BY d.id"""
         ).fetchall()
         keys = ("device_id", "zone_id", "ts", "age_s", "skew_s")
         return [dict(zip(keys, row)) for row in rows]
@@ -282,9 +295,10 @@ def wrong_server(db_error: str) -> bool:
 def check_readings(db: Database | None, max_age_min: float, test_device: str,
                    db_error: str | None = None, db_port: int = DEFAULT_DB_PORT,
                    tunnel: Callable[[int], str] = lambda port: "", test_zone: str = TEST_ZONE) -> StepResult:
-    """b. Latest reading per device; FAIL if the newest real one is older than max_age_min.
+    """b. Latest reading per device; FAIL naming every real device whose latest reading is older
+    than max_age_min or that has sent none yet.
 
-    Readings of the test device or in the test zone are listed but do not count.
+    The test device and any device in the test zone are listed but do not count.
     """
     name = "b. Readings"
     if db is None:
@@ -304,25 +318,47 @@ def check_readings(db: Database | None, max_age_min: float, test_device: str,
     def is_test(r: dict) -> bool:
         return r["device_id"] == test_device or r["zone_id"] == test_zone
 
+    def never(r: dict) -> bool:
+        return r["age_s"] is None
+
     real = [r for r in rows if not is_test(r)]
+    limit = f"limit {max_age_min:g} min"
     details = []
-    for r in sorted(rows, key=lambda r: r["age_s"]):
-        line = (f"{r['device_id']:<12} zone {r['zone_id']:<8} ts {r['ts'].astimezone(timezone.utc):%Y-%m-%d %H:%M:%S}Z"
-                f"  arrived {format_age(r['age_s'])} ago")
+    # Freshest first; devices without readings last.
+    for r in sorted(rows, key=lambda r: (never(r), r["age_s"] or 0, r["device_id"])):
+        if never(r):
+            line = f"{r['device_id']:<12} zone {r['zone_id']:<8} no readings yet"
+        else:
+            line = (f"{r['device_id']:<12} zone {r['zone_id']:<8} "
+                    f"ts {r['ts'].astimezone(timezone.utc):%Y-%m-%d %H:%M:%S}Z"
+                    f"  arrived {format_age(r['age_s'])} ago")
         if is_test(r):
-            line += "  (test reading, not counted)"
+            line += "  (test device, not counted)"
+        elif never(r) or r["age_s"] > max_age_min * 60:
+            line += "  STALE"
         elif abs(r["skew_s"]) > CLOCK_SKEW_WARN_S:
             line += f"  (ts is {format_age(abs(r['skew_s']))} off the arrival time: device clock?)"
         details.append(line)
     if not real:
-        return StepResult(name, FAIL, "no readings from any device", details)
-    newest = min(real, key=lambda r: r["age_s"])
-    age = f"newest from {newest['device_id']}, {format_age(newest['age_s'])} ago"
-    if newest["age_s"] > max_age_min * 60:
+        return StepResult(name, FAIL, "no real devices registered (table devices)", details + [
+            "Devices are registered by a migration (see 'Adding a node' in infra/README.md)."])
+
+    silent = [r["device_id"] for r in real if never(r)]
+    stale = [r for r in real if not never(r) and r["age_s"] > max_age_min * 60]
+    if silent or stale:
+        problems = [f"{r['device_id']} {format_age(r['age_s'])} ago"
+                    for r in sorted(stale, key=lambda r: -r["age_s"])]
+        problems += [f"{d} never" for d in silent]
         details.append("Is the Pi on and online? `journalctl -u smart-gardening-node` on the Pi; "
-                       "plan B: tools/simulator (see docs/runbooks/demo.md).")
-        return StepResult(name, FAIL, f"{age} (limit {max_age_min:g} min)", details)
-    return StepResult(name, OK, f"{age} (limit {max_age_min:g} min)", details)
+                       "plan B: tools/simulator --device <id> --zone <zone> (see docs/runbooks/demo.md).")
+        if silent:
+            details.append("A node that never sent: provisioned with its own device ID and zone "
+                           "(node/provision.sh)? Its certificate applied in infra/?")
+        return StepResult(name, FAIL, f"{len(problems)} of {plural(len(real), 'device')} stale: "
+                          f"{', '.join(problems)} ({limit})", details)
+    oldest = max(real, key=lambda r: r["age_s"])
+    return StepResult(name, OK, f"{plural(len(real), 'device')} fresh, oldest {oldest['device_id']} "
+                      f"{format_age(oldest['age_s'])} ago ({limit})", details)
 
 
 def check_ingest_path(publisher, db: Database | None, contract: Contract, device: str, zone: str,
@@ -523,7 +559,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--api-port", type=int, default=DEFAULT_API_PORT,
                         help=f"local port of the SSM tunnel to the decision API, step f (default: {DEFAULT_API_PORT})")
     parser.add_argument("--max-age-min", type=float, default=15,
-                        help="FAIL if the newest real reading is older than this (default: 15)")
+                        help="FAIL if the latest reading of any real device is older than this (default: 15)")
     parser.add_argument("--timeout", type=float, default=60,
                         help="seconds to wait for the test reading / command events (default: 60)")
     parser.add_argument("--skip-publish", action="store_true", help="read-only: publish nothing (skips c and d)")
