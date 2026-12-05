@@ -106,6 +106,11 @@ node's `ZONE`. The next deploy applies it before the ingestion service starts. C
 before provisioning a node for it; otherwise its readings go to the DLQ until it exists.
 To rename a zone, use a migration too: `UPDATE zones SET name = 'Front bed' WHERE id = 'bed-2'`.
 
+A new node (Raspberry Pi) usually comes with its zone: register both in the same migration, as
+`20261205180000_add_bed2_pi02.sql` does (`bed-2` and `pi-02`). The other steps (Terraform,
+provisioning, the decision API's config) and the rules (one node per zone; moving a Pi to another
+zone needs a migration) are in [Adding a node](../infra/README.md#adding-a-node).
+
 ## Migrations
 
 Managed with [dbmate](https://github.com/amacneil/dbmate). The `migrate` service of the compose
