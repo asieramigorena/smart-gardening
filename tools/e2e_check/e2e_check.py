@@ -10,11 +10,15 @@ Steps (each prints OK, WARN, FAIL or SKIP):
   d. Command  (only with --command) publishes a 10 s irrigation command and waits for
               irrigation_started and irrigation_finished in `irrigation_events`.
   e. Queues   messages in the ingestion queue and the DLQ; WARN if the DLQ is not empty.
+  f. Decision API  GET /healthz of the decision API through an SSM tunnel to localhost:18080;
+              SKIP (with the command to open the tunnel) if the tunnel is not open.
+  g. Decisions latest decision of each zone; WARN if the newest one is older than 2 h (the
+              decision service decides every hour).
 
 PostgreSQL is reached through an SSM tunnel to localhost:15432 (not 5432, which a PostgreSQL
 installed on the laptop often holds) that must already be open; the script prints the command
-if it is not. The `app` password is read from SSM at run time and
-is never written anywhere.
+if it is not. The decision API is reached the same way, through a tunnel to localhost:18080. The
+`app` password is read from SSM at run time and is never written anywhere.
 
 Exit code: 0 if no step failed (warnings allowed), 1 otherwise.
 
@@ -32,6 +36,8 @@ import os
 import random
 import sys
 import time
+import urllib.error
+import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -58,6 +64,10 @@ MAX_PAYLOAD_BYTES = 8 * 1024  # docs/contracts/README.md, rule 6
 COMMAND_DURATION_S = 10
 COMMAND_TTL = timedelta(minutes=2)
 CLOCK_SKEW_WARN_S = 120  # received_at - ts above this suggests the device clock is off
+DB_REMOTE_PORT = 5432
+API_REMOTE_PORT = 8080   # decision-api, published on the server's loopback only
+DEFAULT_API_PORT = 18080
+DECISION_MAX_AGE_H = 2   # the decision service decides every hour (DECISION_INTERVAL_MIN = 60)
 
 OK, WARN, FAIL, SKIP = "OK", "WARN", "FAIL", "SKIP"
 
@@ -109,11 +119,12 @@ def wait_for(predicate: Callable[[], object], timeout: float, interval: float = 
         sleep(interval)
 
 
-def tunnel_command(profile: str | None, region: str, instance_id: str | None, port: int) -> str:
+def tunnel_command(profile: str | None, region: str, instance_id: str | None, port: int,
+                   remote_port: int = DB_REMOTE_PORT) -> str:
     profile_arg = f" --profile {profile}" if profile else ""
     return (f"aws ssm start-session{profile_arg} --region {region} --target {instance_id or '<instance_id>'} "
             "--document-name AWS-StartPortForwardingSession "
-            f"--parameters '{{\"portNumber\":[\"5432\"],\"localPortNumber\":[\"{port}\"]}}'")
+            f"--parameters '{{\"portNumber\":[\"{remote_port}\"],\"localPortNumber\":[\"{port}\"]}}'")
 
 
 # --- contract ---------------------------------------------------------------------------------
@@ -211,6 +222,20 @@ class Database:
             (command_id,),
         ).fetchall()
         return {row[0]: {"ts": row[1], "duration_s": row[2], "reason": row[3]} for row in rows}
+
+    def latest_decisions(self) -> list[dict]:
+        """Last decision of each zone (except the test zone), with its age on the server clock."""
+        rows = self.conn.execute(
+            """SELECT DISTINCT ON (zone_id)
+                      zone_id, decided_at, irrigate, reason, water_l,
+                      extract(epoch FROM now() - decided_at)::float AS age_s
+               FROM decisions
+               WHERE zone_id <> %s
+               ORDER BY zone_id, decided_at DESC""",
+            (TEST_ZONE,),
+        ).fetchall()
+        keys = ("zone_id", "decided_at", "irrigate", "reason", "water_l", "age_s")
+        return [dict(zip(keys, row)) for row in rows]
 
     def close(self) -> None:
         self.conn.close()
@@ -391,6 +416,72 @@ def check_queues(sqs, queue_url: str, dlq_url: str, profile: str | None, region:
     return StepResult(name, OK, summary, details)
 
 
+class ApiUnreachable(Exception):
+    pass
+
+
+def http_get(url: str, timeout: float = 5.0) -> tuple[int, bytes]:
+    """GET url; returns (status, body) for any HTTP answer, raises ApiUnreachable when nothing answers."""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            return response.status, response.read(64 * 1024)
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read(64 * 1024)
+    except (urllib.error.URLError, OSError) as exc:  # refused, reset, timeout
+        raise ApiUnreachable(str(getattr(exc, "reason", exc))) from exc
+
+
+def check_decision_api(port: int, tunnel: Callable[[int], str],
+                       get: Callable[[str], tuple[int, bytes]] = http_get) -> StepResult:
+    """f. The decision API answers GET /healthz through an SSM tunnel to localhost:<port>."""
+    name = "f. Decision API"
+    url = f"http://localhost:{port}/healthz"
+    try:
+        status, body = get(url)
+    except ApiUnreachable as exc:
+        return StepResult(name, SKIP, f"no tunnel to the decision API on localhost:{port} ({exc})", [
+            "To include this step, open the tunnel in another terminal and keep it running:",
+            f"  {tunnel(port)}",
+            "(or check it on the server: curl -s localhost:8080/healthz)",
+        ])
+    try:
+        health = json.loads(body)
+    except ValueError:
+        health = None
+    if status == 200 and isinstance(health, dict) and health.get("status") == "ok":
+        return StepResult(name, OK, f"healthy, version {health.get('version', 'unknown')}")
+    return StepResult(name, FAIL, f"{url} answered {status}, not a healthy decision API", [
+        f"Answer: {body[:200].decode('utf-8', 'replace')!r}",
+        "Is something else listening on that port? Otherwise, on the server: "
+        "`dc ps decision-api` and `dc logs --tail=50 decision-api`.",
+    ])
+
+
+def check_decisions(db: Database | None, max_age_h: float = DECISION_MAX_AGE_H) -> StepResult:
+    """g. Latest decision of each zone; WARN if the newest one is older than max_age_h."""
+    name = "g. Decisions"
+    if db is None:
+        return StepResult(name, SKIP, "no database connection (see step b)")
+    rows = db.latest_decisions()
+    hint = ("The decision service decides every hour. On the server: `dc ps decision` (it may have been "
+            "stopped on purpose, see docs/runbooks/demo.md) and `dc logs --tail=50 decision`.")
+    if not rows:
+        return StepResult(name, WARN, "no decisions yet", [hint])
+    details = []
+    for r in sorted(rows, key=lambda r: r["age_s"]):
+        rule = (r["reason"] or "").split(": ", 1)[0] or "?"
+        water = f"{float(r['water_l']):.1f} L" if r["water_l"] is not None else "- L"
+        details.append(f"{r['zone_id']:<8} {r['decided_at'].astimezone(timezone.utc):%Y-%m-%d %H:%M:%S}Z "
+                       f"({format_age(r['age_s'])} ago)  irrigate {str(r['irrigate']).lower():<5}  "
+                       f"rule {rule!r}  {water}")
+    newest = min(rows, key=lambda r: r["age_s"])
+    summary = f"newest for {newest['zone_id']}, {format_age(newest['age_s'])} ago (limit {max_age_h:g} h)"
+    if newest["age_s"] > max_age_h * 3600:
+        details.append(hint)
+        return StepResult(name, WARN, summary, details)
+    return StepResult(name, OK, summary, details)
+
+
 # --- output -----------------------------------------------------------------------------------
 
 def print_result(result: StepResult, out=None) -> None:
@@ -429,6 +520,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--db-host", default="localhost", help="local end of the SSM tunnel (default: localhost)")
     parser.add_argument("--db-port", type=int, default=DEFAULT_DB_PORT,
                         help=f"local port of the SSM tunnel (default: {DEFAULT_DB_PORT})")
+    parser.add_argument("--api-port", type=int, default=DEFAULT_API_PORT,
+                        help=f"local port of the SSM tunnel to the decision API, step f (default: {DEFAULT_API_PORT})")
     parser.add_argument("--max-age-min", type=float, default=15,
                         help="FAIL if the newest real reading is older than this (default: 15)")
     parser.add_argument("--timeout", type=float, default=60,
@@ -451,7 +544,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def run(args: argparse.Namespace, session=None, connect_db: Callable[[str], Database] | None = None,
-        make_publisher: Callable[[str], object] | None = None, contract: Contract | None = None) -> list[StepResult]:
+        make_publisher: Callable[[str], object] | None = None, contract: Contract | None = None,
+        get: Callable[[str], tuple[int, bytes]] = http_get) -> list[StepResult]:
     """Run every step and print it as it finishes. The parameters are seams for the tests."""
     if session is None:
         import boto3
@@ -529,6 +623,13 @@ def run(args: argparse.Namespace, session=None, connect_db: Callable[[str], Data
     # e. Queues
     step("e. Queues", lambda: check_queues(session.client("sqs"), parameter(QUEUE_URL_PARAMETER),
                                            parameter(DLQ_URL_PARAMETER), args.profile, args.region))
+
+    # f, g. Decision API and decision service
+    def api_tunnel(port: int) -> str:
+        return tunnel_command(args.profile, args.region, instance_id, port, API_REMOTE_PORT)
+
+    step("f. Decision API", lambda: check_decision_api(args.api_port, api_tunnel, get))
+    step("g. Decisions", lambda: check_decisions(db))
 
     if db is not None:
         db.close()
