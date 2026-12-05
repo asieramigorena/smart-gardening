@@ -29,15 +29,25 @@ def reading_row(device: str, age_s: float, skew_s: float = 1.0, zone: str = "bed
             "age_s": age_s, "skew_s": skew_s}
 
 
+def decision_row(zone: str, age_s: float, irrigate: bool = False,
+                 reason: str = "rain expected: 12 mm of rain covers the dose: hold.", water_l=0) -> dict:
+    return {"zone_id": zone, "decided_at": NOW - timedelta(seconds=age_s), "irrigate": irrigate,
+            "reason": reason, "water_l": water_l, "age_s": age_s}
+
+
 class FakeDb:
-    def __init__(self, rows=None, stored=True, events=None):
+    def __init__(self, rows=None, stored=True, events=None, decisions=None):
         self.rows = rows or []
         self.stored = stored
         self.events = events or {}
+        self.decisions = [decision_row("bed-1", 600)] if decisions is None else decisions
         self.reading_queries = []
 
     def latest_readings(self):
         return self.rows
+
+    def latest_decisions(self):
+        return self.decisions
 
     def reading_exists(self, device_id, ts):
         self.reading_queries.append((device_id, ts))
@@ -96,6 +106,11 @@ class HelperTests(unittest.TestCase):
         self.assertIn('"localPortNumber":["15432"]', command)
         self.assertIn("--profile smart-gardening", command)
         self.assertIn("<instance_id>", e2e.tunnel_command(None, "eu-south-2", None, 5432))
+        self.assertIn('"portNumber":["5432"]', command)
+
+    def test_tunnel_command_to_the_decision_api(self):
+        command = e2e.tunnel_command("smart-gardening", "eu-south-2", "i-0abc", 18080, e2e.API_REMOTE_PORT)
+        self.assertIn('"portNumber":["8080"],"localPortNumber":["18080"]', command)
 
 
 # --- contract ---------------------------------------------------------------------------------
@@ -364,6 +379,94 @@ class QueueTests(unittest.TestCase):
         self.assertIn("smart-gardening-ingest-dlq", text)
 
 
+def api_answer(status=200, body=b'{"status": "ok", "version": "decision-1.0.0+bucket"}', calls=None):
+    def get(url):
+        if calls is not None:
+            calls.append(url)
+        return status, body
+    return get
+
+
+def api_down(url):
+    raise e2e.ApiUnreachable("[Errno 111] Connection refused")
+
+
+def api_tunnel(port):
+    return e2e.tunnel_command("smart-gardening", "eu-south-2", "i-0abc", port, e2e.API_REMOTE_PORT)
+
+
+class DecisionApiTests(unittest.TestCase):
+    def test_healthy(self):
+        calls = []
+        result = e2e.check_decision_api(18080, api_tunnel, api_answer(calls=calls))
+        self.assertEqual(result.status, e2e.OK)
+        self.assertIn("decision-1.0.0+bucket", result.summary)
+        self.assertEqual(calls, ["http://localhost:18080/healthz"])
+
+    def test_no_tunnel_skips_with_the_command(self):
+        result = e2e.check_decision_api(18080, api_tunnel, api_down)
+        self.assertEqual(result.status, e2e.SKIP)
+        text = "\n".join(result.details)
+        self.assertIn('"portNumber":["8080"],"localPortNumber":["18080"]', text)
+        self.assertIn("--target i-0abc", text)
+
+    def test_error_answer_fails(self):
+        result = e2e.check_decision_api(18080, api_tunnel, api_answer(500, b"Internal Server Error"))
+        self.assertEqual(result.status, e2e.FAIL)
+        self.assertIn("500", result.summary)
+
+    def test_something_else_on_the_port_fails(self):
+        result = e2e.check_decision_api(18080, api_tunnel, api_answer(200, b"<html>hello</html>"))
+        self.assertEqual(result.status, e2e.FAIL)
+        self.assertIn("something else", "\n".join(result.details))
+
+    def test_http_get_maps_connection_errors(self):
+        with mock.patch("urllib.request.urlopen", side_effect=e2e.urllib.error.URLError(ConnectionRefusedError())):
+            with self.assertRaises(e2e.ApiUnreachable):
+                e2e.http_get("http://localhost:18080/healthz")
+
+
+class DecisionsTests(unittest.TestCase):
+    def test_recent_decision_is_ok_and_listed(self):
+        db = FakeDb(decisions=[decision_row("bed-1", 1800, irrigate=True, reason="refill: dry soon.", water_l=12.5)])
+        result = e2e.check_decisions(db)
+        self.assertEqual(result.status, e2e.OK)
+        self.assertIn("bed-1", result.summary)
+        line = result.details[0]
+        self.assertIn("irrigate true", line)
+        self.assertIn("rule 'refill'", line)
+        self.assertIn("12.5 L", line)
+        self.assertIn("2026-12-11 09:45:30Z", line)
+
+    def test_newest_decision_counts(self):
+        db = FakeDb(decisions=[decision_row("bed-1", 3 * 3600), decision_row("bed-2", 1200)])
+        result = e2e.check_decisions(db)
+        self.assertEqual(result.status, e2e.OK)
+        self.assertIn("bed-2", result.summary)
+        self.assertEqual(len(result.details), 2)
+
+    def test_old_decision_warns_with_a_hint(self):
+        result = e2e.check_decisions(FakeDb(decisions=[decision_row("bed-1", 2 * 3600 + 1)]))
+        self.assertEqual(result.status, e2e.WARN)
+        self.assertIn("dc ps decision", "\n".join(result.details))
+
+    def test_limit_is_inclusive(self):
+        self.assertEqual(e2e.check_decisions(FakeDb(decisions=[decision_row("bed-1", 7200)])).status, e2e.OK)
+
+    def test_no_decisions_warns(self):
+        result = e2e.check_decisions(FakeDb(decisions=[]))
+        self.assertEqual(result.status, e2e.WARN)
+        self.assertIn("dc ps decision", "\n".join(result.details))
+
+    def test_without_database_skips(self):
+        self.assertEqual(e2e.check_decisions(None).status, e2e.SKIP)
+
+    def test_hold_without_water(self):
+        result = e2e.check_decisions(FakeDb(decisions=[decision_row("bed-1", 60, water_l=None)]))
+        self.assertIn("rule 'rain expected'", result.details[0])
+        self.assertIn("- L", result.details[0])
+
+
 # --- summary, exit codes and the whole run ----------------------------------------------------
 
 class ExitCodeTests(unittest.TestCase):
@@ -390,6 +493,7 @@ class ArgsTests(unittest.TestCase):
         args = e2e.parse_args([])
         self.assertEqual((args.max_age_min, args.timeout, args.device, args.zone), (15, 60, "pi-01", "bed-1"))
         self.assertEqual((args.test_device, args.test_zone, args.db_port), ("e2e-check", "e2e-test", 15432))
+        self.assertEqual(args.api_port, 18080)
         self.assertFalse(args.command or args.skip_publish)
 
     def test_command_and_skip_publish_conflict(self):
@@ -420,7 +524,7 @@ class RunTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def run_check(self, argv, session=None, db=None, connect_error=None):
+    def run_check(self, argv, session=None, db=None, connect_error=None, get=None):
         session = session or FakeSession()
         db = db if db is not None else FakeDb([reading_row("pi-01", 60)], events=FINISHED)
         publisher = FakePublisher()
@@ -435,7 +539,8 @@ class RunTests(unittest.TestCase):
         out = io.StringIO()
         with redirect_stdout(out):
             results = e2e.run(e2e.parse_args(argv), session=session, connect_db=connect,
-                              make_publisher=lambda endpoint: publisher, contract=CONTRACT)
+                              make_publisher=lambda endpoint: publisher, contract=CONTRACT,
+                              get=get or api_answer())
         return results, publisher, out.getvalue(), passwords
 
     def statuses(self, results):
@@ -443,7 +548,7 @@ class RunTests(unittest.TestCase):
 
     def test_all_green(self):
         results, publisher, out, passwords = self.run_check([])
-        self.assertEqual(self.statuses(results), [e2e.OK, e2e.OK, e2e.OK, e2e.SKIP, e2e.OK])
+        self.assertEqual(self.statuses(results), [e2e.OK, e2e.OK, e2e.OK, e2e.SKIP, e2e.OK, e2e.OK, e2e.OK])
         self.assertEqual(e2e.exit_code(results), 0)
         self.assertEqual([topic for topic, _ in publisher.sent], ["smart-gardening/e2e-check/readings"])
         self.assertEqual(publisher.sent[0][1]["zone"], "e2e-test")
@@ -457,13 +562,13 @@ class RunTests(unittest.TestCase):
 
     def test_skip_publish_publishes_nothing(self):
         results, publisher, _, _ = self.run_check(["--skip-publish"])
-        self.assertEqual(self.statuses(results), [e2e.OK, e2e.OK, e2e.SKIP, e2e.SKIP, e2e.OK])
+        self.assertEqual(self.statuses(results), [e2e.OK, e2e.OK, e2e.SKIP, e2e.SKIP, e2e.OK, e2e.OK, e2e.OK])
         self.assertEqual(publisher.sent, [])
         self.assertEqual(e2e.exit_code(results), 0)
 
     def test_with_command(self):
         results, publisher, _, _ = self.run_check(["--command", "--device", "pi-02", "--zone", "bed-2"])
-        self.assertEqual(self.statuses(results), [e2e.OK] * 5)
+        self.assertEqual(self.statuses(results), [e2e.OK] * 7)
         topic, command = publisher.sent[1]
         self.assertEqual((topic, command["zone"]), ("smart-gardening/pi-02/commands", "bed-2"))
 
@@ -475,12 +580,12 @@ class RunTests(unittest.TestCase):
 
     def test_dlq_warning_still_exits_0(self):
         results, _, _, _ = self.run_check([], session=FakeSession(dlq=(2, 0)))
-        self.assertEqual(results[-1].status, e2e.WARN)
+        self.assertEqual(results[4].status, e2e.WARN)
         self.assertEqual(e2e.exit_code(results), 0)
 
     def test_no_tunnel_fails_and_explains(self):
         results, publisher, out, _ = self.run_check([], connect_error="connection refused")
-        self.assertEqual(self.statuses(results), [e2e.OK, e2e.FAIL, e2e.FAIL, e2e.SKIP, e2e.OK])
+        self.assertEqual(self.statuses(results), [e2e.OK, e2e.FAIL, e2e.FAIL, e2e.SKIP, e2e.OK, e2e.OK, e2e.SKIP])
         self.assertEqual(publisher.sent, [])
         self.assertIn("--target i-1", out)
         self.assertEqual(e2e.exit_code(results), 1)
@@ -500,9 +605,20 @@ class RunTests(unittest.TestCase):
         session = FakeSession()
         session.clients["sqs"].get_queue_attributes.side_effect = RuntimeError("AccessDenied")
         results, _, _, _ = self.run_check([], session=session)
-        self.assertEqual(results[-1].status, e2e.FAIL)
-        self.assertIn("AccessDenied", results[-1].summary)
-        self.assertEqual(len(results), 5)
+        self.assertEqual(results[4].status, e2e.FAIL)
+        self.assertIn("AccessDenied", results[4].summary)
+        self.assertEqual(len(results), 7)
+
+    def test_api_without_tunnel_and_stale_decisions_still_exit_0(self):
+        db = FakeDb([reading_row("pi-01", 60)], decisions=[decision_row("bed-1", 5 * 3600)])
+        results, _, out, _ = self.run_check(["--skip-publish", "--api-port", "18081"], db=db, get=api_down)
+        self.assertEqual(self.statuses(results)[5:], [e2e.SKIP, e2e.WARN])
+        self.assertIn('"portNumber":["8080"],"localPortNumber":["18081"]', out)
+        self.assertEqual(e2e.exit_code(results), 0)
+
+    def test_new_steps_print_no_account_id(self):
+        _, _, out, _ = self.run_check([])
+        self.assertNotIn("000000000000", out)
 
 
 if __name__ == "__main__":

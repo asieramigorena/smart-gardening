@@ -77,8 +77,8 @@ of 18 openings (12 468 s) would have been cut to 3 (2 078 s).
 
 The schedule keeps its other protections after `valid_until`: each opening waits for the
 previous `irrigation_finished`, a rejection or a timeout cancels the rest, and `SIGTERM` stops it
-without publishing more. While it runs, the zone is skipped by later cycles. This is still to be
-confirmed with Diego (owner of the decision API); the API itself has not been changed.
+without publishing more. While it runs, the zone is skipped by later cycles. This was agreed
+with Diego (owner of the decision API); the API itself has not been changed.
 
 The alternative, stopping at `valid_until` before every opening, is a small change in
 [`schedule.py`](decision/schedule.py), but then the API should not return openings after
