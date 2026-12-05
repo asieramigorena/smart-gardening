@@ -222,7 +222,8 @@ server looks up on its own:
   act and the response warns `air_temp_unavailable`.
 - `light` and `air_humidity` are accepted so callers can send readings as they are, but the
   current model does not use them; the response lists them in `model.ignored_inputs`. So is the
-  Pi's `soil_moisture` %: the server converts `soil_moisture_raw` itself.
+  Pi's `soil_moisture` (m³ of water in the whole bed, from the node's own calibration and bed
+  size): the server converts `soil_moisture_raw` itself, with the probe calibration in `devices.toml`.
 
 ### Response
 

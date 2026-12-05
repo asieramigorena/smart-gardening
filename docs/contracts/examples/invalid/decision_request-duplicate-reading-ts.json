@@ -7,7 +7,7 @@
     {
       "ts": "2026-11-19T08:15:00Z",
       "soil_moisture_raw": 2391,
-      "soil_moisture": 38.2,
+      "soil_moisture": 0.218,
       "light": 41,
       "air_temp": 11.8,
       "air_humidity": 71.0
@@ -15,7 +15,7 @@
     {
       "ts": "2026-11-19T08:45:00Z",
       "soil_moisture_raw": 2384,
-      "soil_moisture": 38.5,
+      "soil_moisture": 0.219,
       "light": 55,
       "air_temp": 12.4,
       "air_humidity": 69.5
@@ -23,7 +23,7 @@
     {
       "ts": "2026-11-19T09:15:00Z",
       "soil_moisture_raw": 2376,
-      "soil_moisture": 38.9,
+      "soil_moisture": 0.222,
       "light": 63,
       "air_temp": 13.1,
       "air_humidity": 67.0
@@ -31,7 +31,7 @@
     {
       "ts": "2026-11-19T09:45:00Z",
       "soil_moisture_raw": 2369,
-      "soil_moisture": 39.2,
+      "soil_moisture": 0.223,
       "light": 70,
       "air_temp": 13.8,
       "air_humidity": 65.5
@@ -39,7 +39,7 @@
     {
       "ts": "2026-11-19T10:15:00Z",
       "soil_moisture_raw": 2361,
-      "soil_moisture": 39.6,
+      "soil_moisture": 0.226,
       "light": 72,
       "air_temp": 14.2,
       "air_humidity": 63.0
@@ -47,7 +47,7 @@
     {
       "ts": "2026-11-19T08:15:00Z",
       "soil_moisture_raw": 2391,
-      "soil_moisture": 38.2,
+      "soil_moisture": 0.218,
       "light": 41,
       "air_temp": 11.8,
       "air_humidity": 71.0
