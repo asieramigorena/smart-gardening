@@ -87,11 +87,19 @@ class LoadConfigTest(unittest.TestCase):
                 with self.assertRaises(ConfigError):
                     load_config(self.dir, environ={})
 
-    def test_soil_calibration_defaults_to_none(self):
+    def test_unset_soil_settings_take_the_defaults_and_are_listed(self):
         self._write(ENV)
         cfg = load_config(self.dir, environ={})
-        self.assertIsNone(cfg.soil_raw_dry)
-        self.assertIsNone(cfg.soil_raw_wet)
+        self.assertEqual((cfg.soil_raw_dry, cfg.soil_raw_wet), (0, 4095))
+        self.assertAlmostEqual(cfg.soil_bed_volume_m3, 0.96)
+        self.assertEqual(len(cfg.defaulted), 5)
+
+    def test_each_setting_defaults_on_its_own(self):
+        self._write(ENV + "SOIL_RAW_WET=2000\nSOIL_BED_LENGTH_M=10\n")
+        cfg = load_config(self.dir, environ={})
+        self.assertEqual((cfg.soil_raw_dry, cfg.soil_raw_wet), (0, 2000))
+        self.assertAlmostEqual(cfg.soil_bed_volume_m3, 4.0)  # 10 x 1.0 x 0.4
+        self.assertEqual(cfg.defaulted, ("SOIL_RAW_DRY", "SOIL_BED_WIDTH_M", "SOIL_BED_DEPTH_M"))
 
     def test_soil_calibration_accepts_increasing_and_decreasing_pairs(self):
         self._write(ENV + "SOIL_RAW_DRY=0\nSOIL_RAW_WET=2800\n")
@@ -102,10 +110,9 @@ class LoadConfigTest(unittest.TestCase):
         )
         self.assertEqual((cfg_env.soil_raw_dry, cfg_env.soil_raw_wet), (3200, 1200))
 
-    def test_soil_calibration_rejects_partial_equal_or_invalid_values(self):
+    def test_soil_calibration_rejects_equal_or_invalid_values(self):
         cases = (
-            "SOIL_RAW_DRY=100\n",
-            "SOIL_RAW_WET=2000\n",
+            "SOIL_RAW_WET=0\n",  # same as the default dry value
             "SOIL_RAW_DRY=1500\nSOIL_RAW_WET=1500\n",
             "SOIL_RAW_DRY=-1\nSOIL_RAW_WET=2000\n",
             "SOIL_RAW_DRY=100\nSOIL_RAW_WET=4096\n",

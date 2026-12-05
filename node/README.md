@@ -6,10 +6,10 @@ Field node service running on a Raspberry Pi 5 with a Grove Base Hat. It reads s
 
 | Sensor / Actuator | Grove port | Signal / Pin | Notes |
 |---|---|---|---|
-| Soil moisture | `A0` | Analog (12-bit ADC) | Raw ADC value (`0–4095`); optionally calibrated to `%` |
+| Soil moisture | `A0` | Analog (12-bit ADC) | Raw ADC value (`0–4095`); converted to m³ of water in the bed |
 | Ambient light | `A2` | Analog (12-bit ADC) | Percentage (`0–100`) |
 | Temperature & humidity (DHT11) | `D5` | Digital (`BCM 5`) | Read via `lgpio` edge timing on `pinctrl-rp1` |
-| Irrigation indicator LED | `D16` | Digital (`BCM 16`) | Checked with `check_sensors --led` |
+| LED (simulated irrigation valve) | `D16` | Digital (`BCM 16`) | On while irrigating; checked with `check_sensors --led` |
 
 Analog ports (`A0`, `A2`) are read over I2C from the Grove Base Hat (`0x08` on newer MM32 hats, `0x04` on older STM32 hats).
 
@@ -62,14 +62,17 @@ See [`node.env.example`](node.env.example) for a template. Environment variables
 | `IOT_ROOT_CA` | No | `certs/AmazonRootCA1.pem` | Root CA certificate path |
 | `READ_INTERVAL_S` | No | `300` | Reading interval in seconds (minimum `10`) |
 | `GROVE_ADC_ADDRESS` | No | `0x08` | Hat I2C ADC address (`0x03–0x77`; `0x04` for older STM32 hats) |
-| `SOIL_RAW_DRY` | No | unset | Raw ADC value when dry (`0–4095`); must be set together with `SOIL_RAW_WET` |
-| `SOIL_RAW_WET` | No | unset | Raw ADC value when wet (`0–4095`); must differ from `SOIL_RAW_DRY` |
+| `SOIL_RAW_DRY` | No | `0` | Raw ADC value when dry (`0–4095`) |
+| `SOIL_RAW_WET` | No | `4095` | Raw ADC value when wet (`0–4095`); must differ from `SOIL_RAW_DRY` |
+| `SOIL_BED_LENGTH_M` | No | `2.4` | Bed length in metres |
+| `SOIL_BED_WIDTH_M` | No | `1.0` | Bed width in metres |
+| `SOIL_BED_DEPTH_M` | No | `0.4` | Soil depth in metres |
 
 Set `SMART_GARDENING_CONFIG_DIR` (default `/etc/smart-gardening`) to load configuration and certificates from a different directory during local testing.
 
 ### Soil moisture calibration
 
-While `SOIL_RAW_DRY` and `SOIL_RAW_WET` are unset, the node sends `soil_moisture_raw` only (the contract omits `soil_moisture` until calibrated). To enable calibrated `soil_moisture` (`0.0–100.0 %`):
+Until the sensor is calibrated, `soil_moisture` uses the default values (see below). To calibrate it:
 
 1. Keep the sensor probes clean and dry in the air, and read the raw ADC value with `--dry-run`:
 
@@ -87,13 +90,40 @@ While `SOIL_RAW_DRY` and `SOIL_RAW_WET` are unset, the node sends `soil_moisture
    sudo systemctl restart smart-gardening-node
    ```
 
-   The calculation handles both sensor polarities (raw increasing or decreasing when wet) and clamps the result to `0.0–100.0`.
+4. Set the real bed size (`SOIL_BED_LENGTH_M`, `SOIL_BED_WIDTH_M`, `SOIL_BED_DEPTH_M`) too.
+
+   The calculation handles both sensor polarities (raw increasing or decreasing when wet) and clamps the water content to 0-1.
+
+### Soil moisture in m3
+
+`soil_moisture` is the water in the whole bed, in m3:
+
+```
+VWC = (raw - SOIL_RAW_DRY) / (SOIL_RAW_WET - SOIL_RAW_DRY)        (clamped to 0-1)
+soil_moisture (m3) = VWC x SOIL_BED_LENGTH_M x SOIL_BED_WIDTH_M x SOIL_BED_DEPTH_M
+```
+
+Values set in `node.env` (or as environment variables) are always used, and `provision.sh` keeps
+them when it is run again. Unset values take these defaults, and the service logs a warning listing them:
+
+| Variable | Default | Origin |
+|---|---|---|
+| `SOIL_RAW_DRY` | `0` | bottom of the ADC range |
+| `SOIL_RAW_WET` | `4095` | top of the ADC range |
+| `SOIL_BED_LENGTH_M` | `2.4` | planned tomato bed in `ML/config/garden.toml` (2.4 m2) |
+| `SOIL_BED_WIDTH_M` | `1.0` | idem |
+| `SOIL_BED_DEPTH_M` | `0.4` | idem |
+
+With the defaults the value is a placeholder, not a measurement. `soil_moisture` is omitted only
+if the sensor fails; `soil_moisture_raw` is always sent. This is a linear approximation from one probe. It is only exact if
+`SOIL_RAW_WET` corresponds to a water content of 1.0; measured in saturated soil, VWC 1.0 means
+"saturated" and the volume is overestimated.
 
 ## Running modes
 
 Run commands from `node/` using `./run.sh` (which uses `node/.venv`):
 
-- **Systemd service** (production): runs `gardening_node.scheduler` continuously, takes one reading at startup and then every `READ_INTERVAL_S` seconds (with bounded jitter).
+- **Systemd service** (production): runs `gardening_node.scheduler` continuously, takes one reading at startup and then every `READ_INTERVAL_S` seconds (with bounded jitter), and executes irrigation commands (see below).
 - **Single reading**:
 
   ```bash
@@ -112,6 +142,22 @@ Run commands from `node/` using `./run.sh` (which uses `node/.venv`):
   ./run.sh -m gardening_node.check_sensors -n 5 --led
   ./run.sh -m gardening_node.check_sensors --adc-address 0x04
   ```
+
+## Irrigation commands
+
+The service subscribes to `smart-gardening/<THING_NAME>/commands` and follows `docs/contracts`:
+
+- A valid `irrigate` command turns the LED (the valve) on for `duration_s` seconds, then off,
+  and publishes `irrigation_started` and `irrigation_finished` (real seconds open) on
+  `smart-gardening/<THING_NAME>/events`.
+- Rejected with a `command_rejected` event: `invalid` (breaks the schema, `expires_at` not after
+  `issued_at`, or a zone other than `ZONE`), `duplicate` (same `command_id` already received),
+  `expired` (clock past `expires_at`), `busy` (already irrigating; not queued).
+- A payload without a valid `command_id` is only logged.
+- The LED is switched off by a local timer, so it closes even if the connection drops. On
+  shutdown (`systemctl stop`) an open valve is closed and `irrigation_finished` is sent.
+
+Test it from a laptop: `python tools/e2e_check/e2e_check.py --command --device pi-01 --zone bed-1`.
 
 ## Updating a node
 
