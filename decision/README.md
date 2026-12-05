@@ -69,14 +69,20 @@ runs, even past `valid_until`.
 Why: the API splits a big dose into pulses separated by a 45-minute soak pause, so the later
 pulses usually start after `valid_until` (in the API's own example, `decision_response-irrigate-pulses.json`,
 the second pulse starts at 11:35 for a `valid_until` of 11:30). Stopping there would cut every
-such dose to its first pulse, and the next cycle would see the opening and answer
-`recently irrigated`, so the rest would never be watered. In a local test, an `emergency` dose of
-18 openings (12 468 s) would have been cut to 3 (2 078 s).
+such dose to its first pulse. The next cycles would see that opening and answer
+`recently irrigated`: the controller holds for `min_interval_h` (6 h, `ControllerSettings` in
+`ML/src/control/controller.py`) after the newest opening started, so the zone would be left with
+part of the dose for 6 hours, until the model decides again. In a local test, an `emergency` dose
+of 18 openings (12 468 s) would have been cut to 3 (2 078 s).
 
 The schedule keeps its other protections after `valid_until`: each opening waits for the
 previous `irrigation_finished`, a rejection or a timeout cancels the rest, and `SIGTERM` stops it
-without publishing more. While it runs, the zone is skipped by later cycles. This was agreed
-with Diego (decision API); the API itself is unchanged.
+without publishing more. While it runs, the zone is skipped by later cycles. This is still to be
+confirmed with Diego (owner of the decision API); the API itself has not been changed.
+
+The alternative, stopping at `valid_until` before every opening, is a small change in
+[`schedule.py`](decision/schedule.py), but then the API should not return openings after
+`valid_until`.
 
 ## Configuration
 

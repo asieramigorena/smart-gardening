@@ -9,7 +9,9 @@ valid_until is the deadline to START the schedule: if it has passed when the fir
 due, nothing is published. Once the first command is out, the rest of the schedule runs even past
 valid_until. The API's soak pauses (45 min) put the later pulses of a big dose after valid_until
 (one hour after the decision); stopping there would cut every such dose to its first pulse, and the
-next cycle would answer "recently irrigated". Agreed with the decision API's owner.
+next cycles would answer "recently irrigated" for min_interval_h (6 h, ControllerSettings in
+ML/src/control/controller.py), leaving the zone with part of the dose until the model decides
+again. Still to be confirmed with the decision API's owner; the API has not been changed.
 """
 
 from __future__ import annotations
