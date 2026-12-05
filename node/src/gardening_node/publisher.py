@@ -1,4 +1,4 @@
-"""MQTT publisher for AWS IoT Core"""
+"""MQTT client for AWS IoT Core: publishes readings and events, receives commands."""
 import logging
 import threading
 
@@ -16,11 +16,14 @@ CONNECT_WAIT_S = 15
 
 
 class Publisher:
-    def __init__(self, cfg):
+    """Set `on_command(payload)` before start() to receive the commands of this device."""
+
+    def __init__(self, cfg, on_command=None):
         for path in (cfg.cert, cfg.key, cfg.root_ca):
             if not path.is_file():
                 raise FileNotFoundError(f"missing {path}; provision the node first")
         self.cfg = cfg
+        self.on_command = on_command
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=cfg.thing_name)
         client.tls_set(ca_certs=str(cfg.root_ca), certfile=str(cfg.cert), keyfile=str(cfg.key))
         client.reconnect_delay_set(min_delay=1, max_delay=120)
@@ -28,6 +31,7 @@ class Publisher:
         client.on_connect = self._on_connect
         client.on_connect_fail = self._on_connect_fail
         client.on_disconnect = self._on_disconnect
+        client.on_message = self._on_message
         self.client = client
         self._connected = threading.Event()
 
@@ -36,7 +40,15 @@ class Publisher:
             logger.error("connection refused by %s: %s", self.cfg.endpoint, reason_code)
         else:
             logger.info("connected to %s", self.cfg.endpoint)
+            if self.on_command:  # clean session: subscribe again on every (re)connect
+                client.subscribe(self.cfg.commands_topic, qos=QOS)
             self._connected.set()
+
+    def _on_message(self, client, userdata, message):
+        try:
+            self.on_command(message.payload)
+        except Exception:  # an exception here would stop paho's network loop
+            logger.exception("error handling a command")
 
     def _on_connect_fail(self, client, userdata):
         logger.warning(
@@ -82,6 +94,17 @@ class Publisher:
         if not info.is_published():
             logger.warning("no PUBACK within %s s: paho keeps retrying", timeout)
             return False
+        return True
+
+    def publish_event(self, payload, wait=False, timeout=5):
+        """Publish an encoded event. Without `wait` it does not block: it is called
+        from the MQTT callbacks, which must not wait for their own PUBACK."""
+        info = self.client.publish(self.cfg.events_topic, payload, qos=QOS)
+        if info.rc not in (mqtt.MQTT_ERR_SUCCESS, mqtt.MQTT_ERR_NO_CONN):
+            logger.error("event dropped: %s", mqtt.error_string(info.rc))
+            return False
+        if wait and info.rc == mqtt.MQTT_ERR_SUCCESS:
+            info.wait_for_publish(timeout)
         return True
 
     def stop(self):

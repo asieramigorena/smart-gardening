@@ -1,4 +1,4 @@
-"""Node service: periodic readings with APScheduler (--once, --dry-run)."""
+"""Node service: periodic readings with APScheduler and irrigation commands (--once, --dry-run)."""
 import argparse
 import logging
 import signal
@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 from apscheduler.schedulers.blocking import BlockingScheduler
 
 from . import contract, sensors
-from .config import ConfigError, load_config
+from .config import ConfigError, NodeConfig, load_config
+from .irrigation import Irrigation
 from .publisher import Publisher
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,7 @@ def take_reading(
     adc_address=sensors.DEFAULT_ADC_ADDRESS,
     soil_raw_dry=None,
     soil_raw_wet=None,
+    soil_bed_volume_m3=None,
 ):
     errors = {}
     values = sensors.read_all(errors, adc_address=adc_address)
@@ -56,7 +58,7 @@ def take_reading(
         logger.warning("sensor %s failed: %s", fields, error)
     return contract.build_reading(
         device_id, zone, datetime.now(timezone.utc), values,
-        soil_raw_dry=soil_raw_dry, soil_raw_wet=soil_raw_wet,
+        soil_raw_dry=soil_raw_dry, soil_raw_wet=soil_raw_wet, soil_bed_volume_m3=soil_bed_volume_m3,
     )
 
 
@@ -67,6 +69,7 @@ def publish_reading(publisher, validator):
     body = take_reading(
         cfg.thing_name, cfg.zone, adc_address=cfg.adc_address,
         soil_raw_dry=cfg.soil_raw_dry, soil_raw_wet=cfg.soil_raw_wet,
+        soil_bed_volume_m3=cfg.soil_bed_volume_m3,
     )
     try:
         payload = contract.encode(body, validator)
@@ -88,7 +91,8 @@ def main():
     args = parser.parse_args()
 
     try:
-        validator = contract.readings_validator()
+        validators = contract.load_validators()
+        validator = validators["readings"]
         cfg = load_config()
     except (contract.ContractError, ConfigError) as exc:
         if not (args.dry_run and isinstance(exc, ConfigError)):
@@ -99,11 +103,12 @@ def main():
     if args.dry_run:
         device_id, zone = (cfg.thing_name, cfg.zone) if cfg else ("unprovisioned", "unprovisioned")
         adc_address = cfg.adc_address if cfg else sensors.DEFAULT_ADC_ADDRESS
-        soil_raw_dry = cfg.soil_raw_dry if cfg else None
-        soil_raw_wet = cfg.soil_raw_wet if cfg else None
+        soil_raw_dry = cfg.soil_raw_dry if cfg else NodeConfig.soil_raw_dry
+        soil_raw_wet = cfg.soil_raw_wet if cfg else NodeConfig.soil_raw_wet
         body = take_reading(
             device_id, zone, adc_address=adc_address,
             soil_raw_dry=soil_raw_dry, soil_raw_wet=soil_raw_wet,
+            soil_bed_volume_m3=cfg.soil_bed_volume_m3 if cfg else NodeConfig.soil_bed_volume_m3,
         )
         print(f"topic: {cfg.topic if cfg else '(node not provisioned)'}")
         try:
@@ -115,11 +120,24 @@ def main():
             return 1
         return 0
 
+    if cfg.defaulted:
+        logger.warning(
+            "using default values for %s: soil_moisture (m3) is only a placeholder until they are measured",
+            ", ".join(cfg.defaulted),
+        )
     try:
         publisher = Publisher(cfg)
     except FileNotFoundError as exc:
         logger.error("%s", exc)
         return EX_CONFIG
+    irrigation = None
+    if not args.once:  # the service also executes commands; set before connecting so it subscribes
+        try:
+            irrigation = Irrigation(cfg.zone, sensors.Valve(), publisher.publish_event, validators)
+            publisher.on_command = irrigation.handle
+            logger.info("receiving irrigation commands on %s", cfg.commands_topic)
+        except (ImportError, OSError) as exc:
+            logger.error("valve unavailable, irrigation commands disabled: %s", exc)
     check_clock()
     publisher.start()
 
@@ -147,6 +165,8 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        if irrigation:
+            irrigation.stop()  # close the valve and report irrigation_finished before leaving
         publisher.stop()
     return 0
 

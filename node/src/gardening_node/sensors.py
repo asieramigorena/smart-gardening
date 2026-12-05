@@ -7,7 +7,7 @@ Wiring:
     Soil moisture            A0   analog
     Ambient light            A2   analog
     Temperature / humidity   D5   digital (BCM 5), DHT11
-    LED (actuator)           D16  digital (BCM 16): irrigation indicator (not used yet)
+    LED (actuator)           D16  digital (BCM 16): simulates the irrigation valve
 """
 MOISTURE_CHANNEL = 0
 LIGHT_CHANNEL = 2
@@ -63,8 +63,8 @@ def read_temperature_humidity():
 
 
 # Fields of one reading (names of docs/contracts readings) and the function that
-# measures them (one value per field). soil_moisture (calibrated %) is not sent
-# until the sensor is calibrated.
+# measures them (one value per field). soil_moisture (m3 of water) is not sent
+# until the sensor is calibrated and the bed size is set.
 READERS = {
     ("soil_moisture_raw",): read_moisture,
     ("light",): read_light,
@@ -94,6 +94,22 @@ def read_all(errors=None, adc_address=None):
                 errors[",".join(fields)] = f"{type(exc).__name__}: {exc}"
         reading.update(zip(fields, values))
     return reading
+
+
+class Valve:
+    """The irrigation valve, simulated by the LED. Starts closed."""
+
+    def __init__(self):
+        from grove.grove_led import GroveLed
+
+        self._led = GroveLed(LED_PIN)
+        self.close()
+
+    def open(self):
+        self._led.on()
+
+    def close(self):
+        self._led.off()
 
 
 def led_blink(times=3, interval=0.4):
