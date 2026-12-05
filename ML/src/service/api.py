@@ -132,7 +132,7 @@ def main() -> None:
 
     # docker stop sends SIGTERM: finish the requests in flight, then leave
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
-    server.LOG.info("decision API %s listening on %s:%s", server.service.version, host, port)
+    DecisionHandler.LOG.info("decision API %s listening on %s:%s", server.service.version, host, port)
 
     try:
         server.serve_forever()

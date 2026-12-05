@@ -19,6 +19,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -26,6 +27,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from service import Contract, ContractError, DecisionServer, DecisionService, Devices, WeatherCache  # noqa: E402
+from service import api  # noqa: E402
 
 NOW = pd.Timestamp("2026-12-04T12:00:00Z")
 CALIBRATION = """schema_version = 1
@@ -207,6 +209,33 @@ class HttpTest(ServiceBase):
         status, kind, body = self.call("GET", "/v1/openapi.yaml")
         self.assertEqual(status, 200)
         self.assertTrue(body.startswith(b"openapi: 3.1.0"))
+
+
+class MainTest(ServiceBase):
+    """The container's start-up path (python -m service): builds the server, logs, serves, closes."""
+
+    def test_main_starts_logs_and_closes_the_server(self):
+        service, started = self.service, []
+
+        class OneShotServer(DecisionServer):
+            """The real server on the test's service; serve_forever returns at once instead of blocking."""
+
+            def __init__(self, host: str, port: int) -> None:
+                super().__init__(host, port, service)
+
+            def serve_forever(self, poll_interval: float = 0.5) -> None:
+                started.append(self)
+
+        env = {"API_HOST": "127.0.0.1", "API_PORT": "0", "LOG_LEVEL": "INFO"}
+
+        with mock.patch.dict("os.environ", env), mock.patch.object(api, "DecisionServer", OneShotServer), \
+                mock.patch.object(api.signal, "signal"), mock.patch.object(api.logging, "basicConfig"), \
+                self.assertLogs("decision-api", "INFO") as logs:
+            api.main()
+
+        self.assertEqual(len(started), 1)
+        self.assertIn(f"decision API {service.version} listening on 127.0.0.1:0", logs.output[0])
+        self.assertEqual(started[0].socket.fileno(), -1)  # server_close ran
 
 
 if __name__ == "__main__":
