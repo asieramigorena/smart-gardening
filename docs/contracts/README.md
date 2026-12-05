@@ -51,7 +51,7 @@ Sent periodically by each device.
 | `zone` | string | yes | |
 | `ts` | UTC timestamp | yes | When the reading was taken |
 | `soil_moisture_raw` | integer 0-4095 or `null` | yes (key) | Raw 12-bit ADC value, uncalibrated |
-| `soil_moisture` | number ≥ 0 or `null` | no | m³ of water in the whole bed — only sent when the sensor is calibrated and the bed size is known |
+| `soil_moisture` | number ≥ 0 or `null` | no | m³ of water in the whole bed — the node always sends it; with the default values it is a placeholder until `SOIL_RAW_DRY`/`SOIL_RAW_WET` and the bed size are configured (see [Soil moisture in m3](../../node/README.md#soil-moisture-in-m3)) |
 | `air_temp` | number -40-80 or `null` | no | °C |
 | `air_humidity` | number 0-100 or `null` | no | % relative humidity |
 | `light` | number 0-100 or `null` | no | % of the sensor range |

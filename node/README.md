@@ -6,7 +6,7 @@ Field node service running on a Raspberry Pi 5 with a Grove Base Hat. It reads s
 
 | Sensor / Actuator | Grove port | Signal / Pin | Notes |
 |---|---|---|---|
-| Soil moisture | `A0` | Analog (12-bit ADC) | Raw ADC value (`0–4095`); optionally calibrated to `%` |
+| Soil moisture | `A0` | Analog (12-bit ADC) | Raw ADC value (`0–4095`); converted to m³ of water in the bed |
 | Ambient light | `A2` | Analog (12-bit ADC) | Percentage (`0–100`) |
 | Temperature & humidity (DHT11) | `D5` | Digital (`BCM 5`) | Read via `lgpio` edge timing on `pinctrl-rp1` |
 | LED (simulated irrigation valve) | `D16` | Digital (`BCM 16`) | On while irrigating; checked with `check_sensors --led` |

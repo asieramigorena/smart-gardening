@@ -29,7 +29,7 @@
       "maximum": 4095
     },
     "soil_moisture": {
-      "description": "Water in the whole bed in m3 (volumetric water content x soil volume). Only sent when the sensor is calibrated and the bed size is known.",
+      "description": "Water in the whole bed in m3 (volumetric water content x soil volume). The node always sends it; with the default values it is a placeholder until SOIL_RAW_DRY/SOIL_RAW_WET and the bed size are configured (see node/README.md, section 'Soil moisture in m3').",
       "type": ["number", "null"],
       "minimum": 0
     },
