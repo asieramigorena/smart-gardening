@@ -1,8 +1,9 @@
 # Database
 
 PostgreSQL 17 on the server, in Docker (`infra/server/docker-compose.yml`). It stores the device
-readings and events (written by the ingestion service), the weather forecasts and irrigation
-decisions (written by the decision service), and is read by Grafana.
+readings and events (written by the ingestion service), the irrigation decisions (written by
+the decision service, [`decision/`](../decision/README.md)), and is read by Grafana. The
+`forecasts` table is reserved; nothing writes it yet.
 
 ```
 DB/
@@ -53,8 +54,9 @@ time), `valid_at` (hour the forecast is for), `precipitation_mm`, `precipitation
 `temp` (°C), `et0` (mm). `UNIQUE (zone_id, source, fetched_at, valid_at)`.
 
 **`decisions`**: one row per decision, including "do not irrigate". `id` (uuid PK, generated),
-`zone_id` → `zones`, `decided_at` (default `now()`), `irrigate` (bool), `duration_s` (1-900),
-`water_l`, `reason`, `model_version`, `command_id` (uuid, unique, NULL if no command was sent).
+`zone_id` → `zones`, `decided_at` (default `now()`), `irrigate` (bool), `duration_s` (1-14400,
+valve time of the whole schedule; NULL when holding), `water_l`, `reason` (`"<rule>: <reason>"`),
+`model_version`, `command_id` (uuid, unique, the decision's first command; NULL if none).
 
 **`irrigation_events`**: what the devices report about commands. `id`, `command_id`,
 `device_id` → `devices`, `type` (`irrigation_started` | `irrigation_finished` |
@@ -175,7 +177,8 @@ docker compose -p sg-local --env-file /tmp/sg.env down -v           # delete eve
 ```
 
 `ingest` is not started locally because it needs the AWS queue. Its unit tests mock SQS and the
-database: `python -m unittest discover -s DB/ingest/tests -t DB/ingest`.
+database: `python -m unittest discover -s DB/ingest/tests -t DB/ingest`. Nor is `decision`, which
+publishes to IoT Core: try it with `--dry-run` (see [`decision/README.md`](../decision/README.md#tests)).
 
 ## Ingestion service (`DB/ingest/`)
 
@@ -199,81 +202,47 @@ completed a poll for 2 minutes. It stops cleanly on `SIGTERM` (finishes the curr
 
 ## For the decision service
 
-The service runs as another container of the same compose stack (placeholder `decision` in
-`infra/server/docker-compose.yml`) with `DATABASE_URL` for the `app` user, `AWS_REGION` and
-`IOT_ENDPOINT` in its environment. The instance role lets it publish to
-`smart-gardening/*/commands` and nothing else on IoT.
+The service is [`decision/`](../decision/README.md), the `decision` container of the compose
+stack. It connects as `app` (`DATABASE_URL`) and reads and writes only these tables:
 
-Read the latest data:
+| Table | Use |
+|---|---|
+| `devices` | The nodes to decide for: `WHERE zone_id IS NOT NULL AND zone_id <> 'e2e-test'` |
+| `readings` | The device's readings of the 72 h before the decision (newest 1000) |
+| `irrigation_events` | The zone's valve openings of the same 72 h (for the API); whether an opening is still running (an `irrigation_started` of the last 20 min without `irrigation_finished`); and the outcome of each command it sends |
+| `decisions` | One `INSERT` per decision, "do not irrigate" included |
 
-```sql
--- Last 24 h of readings of a zone
-SELECT ts, device_id, soil_moisture_raw, soil_moisture, air_temp, air_humidity, light
-FROM readings
-WHERE zone_id = 'bed-1' AND ts > now() - interval '24 hours'
-ORDER BY ts;
+A `decisions` row, and how the device's events join to it:
 
--- Most recent forecast for each upcoming hour
-SELECT DISTINCT ON (valid_at) valid_at, precipitation_mm, precipitation_prob, temp, et0
-FROM forecasts
-WHERE zone_id = 'bed-1' AND source = 'open-meteo' AND valid_at >= now()
-ORDER BY valid_at, fetched_at DESC;
-```
+| Column | From the decision API's answer |
+|---|---|
+| `decided_at` | `decided_at` (the request's `decide_at`) |
+| `irrigate` | `irrigate` |
+| `duration_s` | `valve_s`: the valve time of the whole schedule, up to 14400 s; NULL when holding |
+| `water_l` | `water_l` (0 when holding) |
+| `reason` | `rule` and `reason` as `"<rule>: <reason>"`, e.g. `rain expected: … 12 mm of rain …`. Rain holds always contain "rain" |
+| `model_version` | `model.version`, e.g. `decision-1.0.0+bucket` |
+| `command_id` | The id of the **first** command of the schedule; NULL when holding |
 
-Store forecasts with `INSERT ... ON CONFLICT (zone_id, source, fetched_at, valid_at) DO NOTHING`.
+A schedule has one command per opening (each up to 900 s), so a decision usually sends several
+commands. Only the first `command_id` is stored, so `LEFT JOIN decisions USING (command_id)`
+gives each decision once (its `water_l` is counted once) and the later openings have no row
+in `decisions`. To see every opening of a decision, take the events of the zone's devices from
+its first command's `irrigation_started` until the zone's next decision (a schedule can run past
+the decision's `valid_until`; see [`decision/README.md`](../decision/README.md)).
 
-Record the decision and publish the command (format in
-[`docs/contracts/README.md`](../docs/contracts/README.md#commands)). Insert first and publish
-inside the same transaction: if the publish fails, the decision is rolled back.
-
-```python
-import json
-import os
-import uuid
-from datetime import datetime, timedelta, timezone
-
-import boto3
-import psycopg
-
-iot = boto3.client(
-    "iot-data",
-    region_name=os.environ["AWS_REGION"],
-    endpoint_url=f"https://{os.environ['IOT_ENDPOINT']}",
-)
-
-
-def irrigate(conn: psycopg.Connection, device_id: str, zone_id: str, duration_s: int,
-             water_l: float, reason: str, model_version: str) -> str:
-    command_id = str(uuid.uuid4())
-    now = datetime.now(timezone.utc).replace(microsecond=0)
-    command = {
-        "schema_version": 1,
-        "command_id": command_id,
-        "action": "irrigate",
-        "zone": zone_id,
-        "duration_s": duration_s,
-        "issued_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "expires_at": (now + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-    }
-    with conn.transaction():
-        conn.execute(
-            """INSERT INTO decisions (zone_id, irrigate, duration_s, water_l, reason, model_version, command_id)
-               VALUES (%s, true, %s, %s, %s, %s, %s)""",
-            (zone_id, duration_s, water_l, reason, model_version, command_id),
-        )
-        iot.publish(topic=f"smart-gardening/{device_id}/commands", qos=1,
-                    payload=json.dumps(command).encode())
-    return command_id
-```
-
-A "do not irrigate" decision is the same `INSERT` with `irrigate = false`, no `duration_s`
-and no `command_id`. The device answers on `/events`, which ends up in `irrigation_events`:
-join on `command_id` to know whether a command was executed or rejected.
+The row is written **before** the first command is published: if the insert fails, nothing is
+published. If a publish fails after the insert, the row stays and no `irrigation_events` follow
+it (the service logs `cannot publish command`).
 
 **Skip the `e2e-test` zone.** It only holds the test readings of the end-to-end check
 ([`tools/e2e_check`](../tools/e2e_check/README.md), device `e2e-check`) and has no valve. Never
-make decisions, fetch forecasts or send commands for it: if the service loops over `zones`, use
+make decisions, fetch forecasts or send commands for it: if a service loops over `zones`, use
 `SELECT id FROM zones WHERE id <> 'e2e-test'`.
+
+`forecasts` is not written: the decision API fetches the weather itself (Open-Meteo, cached in
+memory) and returns the forecast it used in each answer's `diagnostics`, which is logged but not
+stored.
 
 ## For Grafana
 

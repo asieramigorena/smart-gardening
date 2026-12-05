@@ -1,8 +1,8 @@
 # Server stack
 
 What runs on the EC2 instance created by `infra/main`: a Docker Compose project with PostgreSQL,
-the database migrations and the ingestion service. Grafana and the decision service will join
-the same file (placeholders in `docker-compose.yml`).
+the database migrations, the ingestion service, the decision API, the decision service and
+Grafana.
 
 ```
 infra/server/
@@ -21,8 +21,11 @@ infra/server/
 | `db-roles` | Sets the `app`/`grafana` passwords from SSM, then exits | 64 MB |
 | `ingest` | SQS → PostgreSQL (`DB/ingest`) | 128 MB |
 | `decision-api` | The irrigation model over HTTP on port 8080 (`ML/src/service`, contract `docs/contracts/decision_api.openapi.yaml`) | 192 MB |
+| `decision` | Every hour: decision API → `decisions` → commands to the nodes (`decision/`) | 256 MB |
+| `grafana` | Dashboards on port 3000 | 256 MB |
 
-Start order: `postgres` (healthy) → `migrate` → `db-roles` → `ingest`. All containers share
+Start order: `postgres` (healthy) → `migrate` → `db-roles` → `ingest`, `grafana`, and `decision`
+(which also waits for `decision-api` to be healthy). All containers share
 the `smart-gardening-backend` network, where the database is `postgres:5432` and the decision API
 `decision-api:8080`. The decision API starts on its own: it uses no database and no AWS service,
 only outbound HTTPS to Open-Meteo.
@@ -42,6 +45,13 @@ curl -s localhost:8080/v1/openapi.yaml | head
 
 On the server, `dc logs -f --tail=20 decision-api` shows one line per decision (zone, device, rule,
 valve seconds, time taken).
+
+### Decision service
+
+`dc logs -f decision` shows each decision and each command it publishes (JSON lines). To see
+what it would do without storing or publishing anything:
+`dc run --rm --no-deps decision --once --dry-run`. Details in
+[`decision/README.md`](../../decision/README.md).
 
 On the server:
 
@@ -205,7 +215,7 @@ BUCKET=smart-gardening-backups-$(aws sts get-caller-identity --query Account --o
 aws s3 ls "s3://$BUCKET/postgres/"                         # pick a file
 aws s3 cp "s3://$BUCKET/postgres/<file>.dump" /tmp/restore.dump
 
-dc stop ingest                                             # (and decision/grafana when they exist)
+dc stop ingest decision grafana
 dc exec -T postgres pg_restore -U postgres -d smart_gardening --clean --if-exists --single-transaction \
   < /tmp/restore.dump
 rm /tmp/restore.dump
@@ -217,9 +227,10 @@ sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh dev    # reapplies
 
 ## More memory
 
-The instance is a `t3.small` (2 GB). The long-running services above are limited to ~0.85 GB
-(the decision API uses about 65 MB of its 192 MB), which leaves room for Grafana and the decision
-service (~256 MB each, see the placeholders). If containers get OOM-killed
+The instance is a `t3.small` (2 GB). The long-running services above are limited to 1344 MB
+(`migrate` and `db-roles` exit before the others start), which leaves ~0.7 GB for the OS and
+Docker. Actual use is lower: the decision API uses about 65 MB of its 192 MB and the decision
+service about 50 MB of its 256 MB. If containers get OOM-killed
 (`dc ps -a` shows `Exited (137)`) or `free -m` stays low, move to a `t3.medium` (4 GB):
 
 1. In `infra/main/variables.tf`, change the default of `instance_type` to `"t3.medium"` (in a PR).
