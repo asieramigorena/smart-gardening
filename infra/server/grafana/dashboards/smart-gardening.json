@@ -69,8 +69,8 @@
         {
             "id": 1,
             "type": "timeseries",
-            "title": "Soil moisture (%)",
-            "description": "Calibrated soil_moisture (%) per zone, 5 min averages. Zones whose sensors are not calibrated have no data here: see the raw (ADC) panel.",
+            "title": "Water in the bed(m^3)",
+            "description": "Calibrated soil_moisture (m^3) per zone, 5 min averages. Zones whose sensors are not calibrated have no data here: see the raw (ADC) panel.",
             "gridPos": {
                 "h": 8,
                 "w": 12,
@@ -83,9 +83,9 @@
             },
             "fieldConfig": {
                 "defaults": {
-                    "unit": "percent",
-                    "min": 0,
-                    "max": 100
+                    "unit": "m3",
+                    "decimals": 3,
+                    "min": 0
                 },
                 "overrides": []
             },
