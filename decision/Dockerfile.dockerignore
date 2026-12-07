@@ -1,0 +1,6 @@
+# The build context is the whole repository: send only what the image needs.
+*
+!decision/requirements.txt
+!decision/decision/
+!docs/contracts/*.schema.json
+**/__pycache__

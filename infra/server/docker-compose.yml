@@ -1,0 +1,237 @@
+# Smart gardening server stack. Runs on the EC2 instance in /opt/smart-gardening/repo/infra/server
+# and is started by scripts/deploy.sh:
+#
+#   docker compose --env-file /opt/smart-gardening/.env up -d --build
+#
+# /opt/smart-gardening/.env is written by scripts/fetch-secrets.sh from SSM and never committed.
+# Nothing here is reachable from the Internet: the instance has no inbound rules, and ports are
+# published only on the server's loopback (reach them with an SSM tunnel, see README.md).
+#
+# Memory: the instance is a t3.small (2 GB). The long-running services are limited to 1344 MB
+# (postgres 512 + ingest 128 + decision-api 192 + decision 256 + grafana 256; migrate and db-roles,
+# 64 MB each, exit before the others start), which leaves ~0.7 GB for the OS and Docker. To grow,
+# see "More memory" in README.md.
+
+name: smart-gardening
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:17.12-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: smart_gardening
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/fetch-secrets.sh}
+    # Small-instance tuning; defaults otherwise.
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=50"]
+    ports:
+      # Loopback only. Other containers use postgres:5432 on the internal network.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d smart_gardening"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    logging: *logging
+
+  # Applies DB/migrations with dbmate, then exits. Runs on every `up`; already applied
+  # migrations are skipped.
+  migrate:
+    image: ghcr.io/amacneil/dbmate:2.38.1
+    command: ["--wait", "--no-dump-schema", "up"]
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?}@postgres:5432/smart_gardening?sslmode=disable
+      DBMATE_MIGRATIONS_DIR: /db/migrations
+    volumes:
+      - ../../DB/migrations:/db/migrations:ro
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+    logging: *logging
+
+  # Sets the passwords of the app and grafana roles (created by the migrations) from SSM, so
+  # they stay in sync after a rotation. Exits when done.
+  db-roles:
+    image: postgres:17.12-trixie
+    entrypoint: ["psql"]
+    command:
+      - --no-psqlrc
+      - --quiet
+      - --file=/db/set-role-passwords.sql
+      - --set=app_password=${DB_APP_PASSWORD:?run scripts/fetch-secrets.sh}
+      - --set=grafana_password=${DB_GRAFANA_PASSWORD:?run scripts/fetch-secrets.sh}
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGDATABASE: smart_gardening
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - ../../DB/set-role-passwords.sql:/db/set-role-passwords.sql:ro
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+    logging: *logging
+
+  # SQS -> PostgreSQL. AWS credentials come from the EC2 instance role (IMDSv2, hop limit 2).
+  ingest:
+    build:
+      context: ../..
+      dockerfile: DB/ingest/Dockerfile
+    image: smart-gardening/ingest:local
+    restart: unless-stopped
+    environment:
+      AWS_REGION: ${AWS_REGION:?run scripts/fetch-secrets.sh}
+      INGEST_QUEUE_URL: ${INGEST_QUEUE_URL:?run scripts/fetch-secrets.sh}
+      INGEST_DLQ_URL: ${INGEST_DLQ_URL:?run scripts/fetch-secrets.sh}
+      DATABASE_URL: postgresql://app:${DB_APP_PASSWORD:?}@postgres:5432/smart_gardening
+      LOG_LEVEL: ${INGEST_LOG_LEVEL:-INFO}
+    networks: [backend]
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
+    # Let the current long poll (20 s) and message finish on `docker compose stop`.
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+    logging: *logging
+
+  # --- Decision API (Diego) -----------------------------------------------------------------
+  # The irrigation model over HTTP (ML/src/service, contract: docs/contracts/decision_api.openapi.yaml).
+  # Stateless: needs no database or AWS access, only outbound HTTPS to Open-Meteo for the weather.
+  # Other containers call http://decision-api:8080/v1/decisions; the loopback port is for an SSM
+  # tunnel from a laptop (curl localhost:8080/healthz). Zones, site soils and probe calibrations
+  # (garden.toml, devices.toml at the repository root) are NOT in the image: the repository root is
+  # mounted read-only and the API reloads a file when it changes, so `git pull` on the server is
+  # enough, no rebuild or restart. The folder is mounted, not the two files: a file mount would
+  # keep showing the old file once git replaces it. No secret lives in the repository on the
+  # server (they are in /opt/smart-gardening/.env), so the mount exposes none.
+  decision-api:
+    build:
+      context: ../..
+      dockerfile: ML/Dockerfile
+    image: smart-gardening/decision-api:local
+    restart: unless-stopped
+    environment:
+      API_PORT: "8080"
+      LOG_LEVEL: ${DECISION_API_LOG_LEVEL:-INFO}
+    volumes:
+      - ../..:/config:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks: [backend]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          memory: 192m
+    logging: *logging
+
+  # --- Decision service (Andrei) ------------------------------------------------------------
+  # Every DECISION_INTERVAL_MIN (default 60), for each device outside the e2e-test zone: reads the
+  # last 72 h of readings and valve openings, POSTs them to the decision API, stores the answer in
+  # `decisions`, and publishes each schedule opening as a command with boto3 iot-data (instance
+  # role, iot:Publish on smart-gardening/*/commands), waiting for irrigation_finished in between.
+  # See decision/README.md. Dry run on the server:
+  #   docker compose --env-file /opt/smart-gardening/.env run --rm --no-deps decision --once --dry-run
+  decision:
+    build:
+      context: ../..
+      dockerfile: decision/Dockerfile
+    image: smart-gardening/decision:local
+    restart: unless-stopped
+    environment:
+      AWS_REGION: ${AWS_REGION:?run scripts/fetch-secrets.sh}
+      IOT_ENDPOINT: ${IOT_ENDPOINT:?run scripts/fetch-secrets.sh}
+      DATABASE_URL: postgresql://app:${DB_APP_PASSWORD:?}@postgres:5432/smart_gardening
+      DECISION_API_URL: http://decision-api:8080
+      DECISION_INTERVAL_MIN: ${DECISION_INTERVAL_MIN:-60}
+      LOG_LEVEL: ${DECISION_LOG_LEVEL:-INFO}
+    networks: [backend]
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
+      decision-api:
+        condition: service_healthy
+    # SIGTERM cancels the pending openings at once; this covers an API call in flight (30 s timeout).
+    stop_grace_period: 45s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    logging: *logging
+
+  # --- Grafana (Sara) -----------------------------------------------------------------------
+  # Datasource: host postgres:5432, database smart_gardening, user grafana (read-only),
+  # password ${DB_GRAFANA_PASSWORD}. Admin password from SSM /smart-gardening/grafana/admin_password.
+  # Port on loopback ONLY: open it from a laptop with an SSM tunnel to 3000.
+  grafana:
+    image: grafana/grafana-oss:12.4.3
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run scripts/fetch-secrets.sh}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DATABASE_TYPE: sqlite3 # Grafana's own settings stay in its volume
+      DB_GRAFANA_PASSWORD: ${DB_GRAFANA_PASSWORD:?run scripts/fetch-secrets.sh} # for the provisioned datasource
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks: [backend]
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    logging: *logging
+
+volumes:
+  postgres-data:
+  grafana-data:
+
+networks:
+  backend:
+    name: smart-gardening-backend

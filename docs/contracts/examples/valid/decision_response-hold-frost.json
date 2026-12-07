@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "zone": "bed-1",
+  "device_id": "pi-01",
+  "decided_at": "2026-11-19T10:30:00Z",
+  "valid_until": "2026-11-19T11:30:00Z",
+  "irrigate": false,
+  "rule": "frost guard",
+  "reason": "The air is at 1.0 °C, at or below the 2 °C frost guard: hold so the water does not freeze on the plants or in the lines.",
+  "valve_s": 0,
+  "water_l": 0,
+  "schedule": [],
+  "diagnostics": {
+    "theta_rz": 0.231,
+    "theta_refill": 0.245,
+    "theta_fc": 0.35,
+    "theta_wp": 0.12,
+    "probe_ok": true,
+    "air_temp_c": 1.0,
+    "hours_since_good_reading": 0.25,
+    "hours_since_irrigation": 30.0,
+    "forecast": {
+      "issued_at": "2026-11-19T06:00:00Z",
+      "rain_next_24h_mm": 0.0,
+      "rain_prob_max_24h": 5,
+      "et0_next_24h_mm": 1.9
+    },
+    "predictions": [
+      {
+        "horizon_h": 6,
+        "q10": 0.205,
+        "q50": 0.209
+      },
+      {
+        "horizon_h": 24,
+        "q10": 0.192,
+        "q50": 0.2
+      },
+      {
+        "horizon_h": 48,
+        "q10": 0.181,
+        "q50": 0.193
+      }
+    ],
+    "trace": [
+      {
+        "node": "air ≤ 2 °C",
+        "status": "success"
+      },
+      {
+        "node": "hold: frost",
+        "status": "success"
+      },
+      {
+        "node": "frost guard",
+        "status": "success"
+      },
+      {
+        "node": "irrigation",
+        "status": "success"
+      }
+    ]
+  },
+  "model": {
+    "version": "decision-1.0.0+bucket",
+    "forecaster": "bucket",
+    "lookahead_h": 24,
+    "ignored_inputs": [
+      "soil_moisture",
+      "light",
+      "air_humidity"
+    ]
+  },
+  "warnings": []
+}

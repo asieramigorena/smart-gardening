@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "zone": "bed-1",
+  "device_id": "pi-01",
+  "decided_at": "2026-11-19T10:30:00Z",
+  "valid_until": "2026-11-19T11:30:00Z",
+  "irrigate": false,
+  "rule": "sensor fault",
+  "reason": "The probe has given no usable reading for 3 h: hold until it reports again.",
+  "valve_s": 0,
+  "water_l": 0,
+  "schedule": [],
+  "diagnostics": {
+    "theta_rz": null,
+    "theta_refill": 0.245,
+    "theta_fc": 0.35,
+    "theta_wp": 0.12,
+    "probe_ok": false,
+    "air_temp_c": 13.0,
+    "hours_since_good_reading": 3.25,
+    "hours_since_irrigation": 15.5,
+    "forecast": null,
+    "predictions": [],
+    "trace": [
+      {
+        "node": "air ≤ 2 °C",
+        "status": "failure"
+      },
+      {
+        "node": "frost guard",
+        "status": "failure"
+      },
+      {
+        "node": "sensors unhealthy",
+        "status": "success"
+      },
+      {
+        "node": "outage ≥ 48 h",
+        "status": "failure"
+      },
+      {
+        "node": "long outage and dry by water balance",
+        "status": "failure"
+      },
+      {
+        "node": "hold: sensor fault",
+        "status": "success"
+      },
+      {
+        "node": "without probes",
+        "status": "success"
+      },
+      {
+        "node": "sensor fault",
+        "status": "success"
+      },
+      {
+        "node": "irrigation",
+        "status": "success"
+      }
+    ]
+  },
+  "model": {
+    "version": "decision-1.0.0+bucket",
+    "forecaster": "bucket",
+    "lookahead_h": 24,
+    "ignored_inputs": [
+      "soil_moisture",
+      "light",
+      "air_humidity"
+    ]
+  },
+  "warnings": [
+    {
+      "code": "probe_fault",
+      "message": "soil_moisture_raw is null in every reading since 07:15."
+    },
+    {
+      "code": "forecast_unavailable",
+      "message": "Open-Meteo did not answer; decided without a forecast."
+    }
+  ]
+}

@@ -1,0 +1,207 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: Smart gardening decision API
+  version: 1.0.0
+  summary: A node's recent readings in, an irrigation decision out.
+  description: |
+    Runs the irrigation model (behavior tree + soil-moisture forecaster, `ML/src/control`) for one zone.
+
+    **Stateless.** The API keeps no memory between calls: every request carries the node's recent
+    history (readings and valve openings), and the same request gives the same decision as long as the
+    weather forecast it fetches has not changed. Retrying is always safe and any instance can answer.
+    The server looks up the zone (soil, crop, valve: `garden.toml`), the probe calibration
+    (raw ADC count → volumetric θ: `devices.toml`) and the live weather (Open-Meteo, cached
+    for an hour).
+
+    **Who calls it.** The decision service, once an hour per zone. It turns each `schedule` entry
+    into an MQTT command (`commands.schema.json`) sent at `start_at`, waiting for the device's
+    `irrigation_finished` before the next one (a device rejects a command while its valve is open).
+
+    **Safety.** Every error status means *do not irrigate*. A missing forecast or a faulty probe are
+    not errors: they are decisions, flagged in `warnings`.
+
+    The message formats are JSON Schema 2020-12 documents next to this file; `docs/contracts/README.md`
+    explains every field and rule, and `test_contracts.py` checks the examples.
+  license:
+    name: University of Deusto
+servers:
+  - url: http://decision-api:8080
+    description: From other containers of the server stack (network smart-gardening-backend)
+  - url: http://localhost:8080
+    description: From a laptop, through an SSM tunnel to the server's port 8080, or a local run
+tags:
+  - name: decisions
+  - name: operations
+paths:
+  /v1/decisions:
+    post:
+      tags: [decisions]
+      operationId: decide
+      summary: Decide whether to irrigate a zone now
+      description: |
+        Send the node's readings of the 72 h before `decide_at` (at the node's 5-minute rate that is
+        864 readings, about 120 KB) and the zone's valve openings in the same window.
+        The model needs the history: a θ jump in a dry hour is a probe fault, a probe stuck for 72 h
+        is a fault, and after 48 h without good readings the failsafe may give a conservative dose.
+        `air_temp` (DHT11, °C) drives the frost guard: at or below 2 °C the answer is a hold.
+
+        Rules JSON Schema cannot express (answered with 422): every reading and opening lies within
+        the 72 h before `decide_at`; no two readings share a `ts`; the device is installed in `zone`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './decision_request.schema.json'
+            examples:
+              fullWindow:
+                summary: Several readings and one opening
+                externalValue: './examples/valid/decision_request-full-window.json'
+              minimal:
+                summary: A single reading, no openings
+                externalValue: './examples/valid/decision_request-minimal.json'
+              probeFailed:
+                summary: The soil probe stopped answering
+                externalValue: './examples/valid/decision_request-probe-failed.json'
+      responses:
+        '200':
+          description: The decision. `irrigate` is true exactly when `schedule` has openings.
+          content:
+            application/json:
+              schema:
+                $ref: './decision_response.schema.json'
+              examples:
+                refill:
+                  summary: Refill in two pulses with a soak pause
+                  externalValue: './examples/valid/decision_response-irrigate-pulses.json'
+                rainExpected:
+                  summary: Hold, the rain forecast covers the dose
+                  externalValue: './examples/valid/decision_response-hold-rain.json'
+                frost:
+                  summary: Hold, the air is near freezing
+                  externalValue: './examples/valid/decision_response-hold-frost.json'
+                sensorFault:
+                  summary: Hold, the probe failed and the forecast is unavailable
+                  externalValue: './examples/valid/decision_response-sensor-fault.json'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /healthz:
+    get:
+      tags: [operations]
+      operationId: health
+      summary: Liveness, used by the container's health check
+      responses:
+        '200':
+          description: The service is up.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+                version: decision-1.0.0+bucket
+  /v1/openapi.yaml:
+    get:
+      tags: [operations]
+      operationId: openapi
+      summary: This document
+      responses:
+        '200':
+          description: The OpenAPI description of the API.
+          content:
+            application/yaml:
+              schema:
+                type: string
+components:
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, version]
+      properties:
+        status:
+          const: ok
+        version:
+          type: string
+          description: Same value as `model.version` in a decision.
+    Problem:
+      description: RFC 9457 problem details. Whatever the status, the caller does not irrigate.
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+          description: Short summary of the problem class.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+          description: What exactly was wrong with this request.
+  responses:
+    BadRequest:
+      description: The body is not JSON, or it breaks `decision_request.schema.json`. Fix the request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://github.com/asieramigorena/smart-gardening/docs/contracts/README.md#errors
+            title: Request breaks the schema
+            status: 400
+            detail: "readings/0/soil_moisture_raw: 5000 is greater than the maximum of 4095"
+    NotFound:
+      description: The zone is not configured with a valve, or the device has no probe calibration. Fix the configuration.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://github.com/asieramigorena/smart-gardening/docs/contracts/README.md#errors
+            title: Uncalibrated device
+            status: 404
+            detail: "device 'pi-02' has no probe calibration in devices.toml"
+    TooLarge:
+      description: The body is over 256 KB. Send a shorter window.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMediaType:
+      description: The body is not sent as application/json.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unprocessable:
+      description: A rule JSON Schema cannot express is broken (window, duplicate ts, device in another zone).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://github.com/asieramigorena/smart-gardening/docs/contracts/README.md#errors
+            title: Outside the window
+            status: 422
+            detail: "2026-11-16T10:00:00Z is not within the 72 h before decide_at (2026-11-19T10:30:00Z)"
+    ServerError:
+      description: The service failed. Retry later; do not irrigate meanwhile.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'

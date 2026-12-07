@@ -1,0 +1,26 @@
+{
+  "darrington": {
+    "label": "Darrington, WA (USCRN probes)",
+    "series": "series_darrington.json",
+    "rain": "precip_mm",
+    "et0": "om_et0_fao_evapotranspiration",
+    "moisture": "probes",
+    "training_set": "darrington",
+    "beds": {
+      "darrington": {"label": "USCRN grassland (hypothetical drip valve)", "hypothetical_valve": true}
+    },
+    "hypothetical_valve": {"method": "drip", "flow_l_h": 8.0}
+  },
+  "bilbao": {
+    "label": "Bilbao (ERA5-Land soil moisture)",
+    "series": "series_bilbao.json",
+    "rain": "precipitation",
+    "et0": "et0_fao_evapotranspiration",
+    "moisture": "model",
+    "model_probes": [
+      {"depth_cm": 4, "channel": "soil_moisture_0_to_7cm"},
+      {"depth_cm": 17, "channel": "soil_moisture_7_to_28cm"},
+      {"depth_cm": 64, "channel": "soil_moisture_28_to_100cm"}
+    ]
+  }
+}

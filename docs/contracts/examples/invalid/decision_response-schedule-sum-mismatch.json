@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "zone": "bed-1",
+  "device_id": "pi-01",
+  "decided_at": "2026-11-19T10:30:00Z",
+  "valid_until": "2026-11-19T11:30:00Z",
+  "irrigate": true,
+  "rule": "refill",
+  "reason": "The 10th percentile of θ drops below θ_refill within 24 h and the rain forecast does not cover the dose: refill 80 % of the deficit in two pulses.",
+  "valve_s": 2500,
+  "water_l": 16.0,
+  "schedule": [
+    {
+      "start_at": "2026-11-19T10:30:00Z",
+      "duration_s": 900
+    },
+    {
+      "start_at": "2026-11-19T10:45:00Z",
+      "duration_s": 300
+    },
+    {
+      "start_at": "2026-11-19T11:35:00Z",
+      "duration_s": 900
+    },
+    {
+      "start_at": "2026-11-19T11:50:00Z",
+      "duration_s": 300
+    }
+  ],
+  "diagnostics": {
+    "theta_rz": 0.212,
+    "theta_refill": 0.245,
+    "theta_fc": 0.35,
+    "theta_wp": 0.12,
+    "probe_ok": true,
+    "air_temp_c": 14.2,
+    "hours_since_good_reading": 0.25,
+    "hours_since_irrigation": 15.5,
+    "forecast": {
+      "issued_at": "2026-11-19T06:00:00Z",
+      "rain_next_24h_mm": 0.4,
+      "rain_prob_max_24h": 20,
+      "et0_next_24h_mm": 1.9
+    },
+    "predictions": [
+      {
+        "horizon_h": 6,
+        "q10": 0.205,
+        "q50": 0.209
+      },
+      {
+        "horizon_h": 24,
+        "q10": 0.192,
+        "q50": 0.2
+      },
+      {
+        "horizon_h": 48,
+        "q10": 0.181,
+        "q50": 0.193
+      }
+    ],
+    "trace": [
+      {
+        "node": "air ≤ 2 °C",
+        "status": "failure"
+      },
+      {
+        "node": "frost guard",
+        "status": "failure"
+      },
+      {
+        "node": "sensors unhealthy",
+        "status": "failure"
+      },
+      {
+        "node": "sensor fault",
+        "status": "failure"
+      },
+      {
+        "node": "irrigated < 6 h ago",
+        "status": "failure"
+      },
+      {
+        "node": "recently irrigated",
+        "status": "failure"
+      },
+      {
+        "node": "θ near wilting point",
+        "status": "failure"
+      },
+      {
+        "node": "emergency",
+        "status": "failure"
+      },
+      {
+        "node": "θ ≥ θ_FC",
+        "status": "failure"
+      },
+      {
+        "node": "at field capacity",
+        "status": "failure"
+      },
+      {
+        "node": "q10 below θ_refill ahead",
+        "status": "success"
+      },
+      {
+        "node": "rain covers the dose",
+        "status": "failure"
+      },
+      {
+        "node": "rain coming",
+        "status": "failure"
+      },
+      {
+        "node": "refill λ",
+        "status": "success"
+      },
+      {
+        "node": "dose or wait for rain",
+        "status": "success"
+      },
+      {
+        "node": "forecast dry",
+        "status": "success"
+      },
+      {
+        "node": "irrigation",
+        "status": "success"
+      }
+    ]
+  },
+  "model": {
+    "version": "decision-1.0.0+bucket",
+    "forecaster": "bucket",
+    "lookahead_h": 24,
+    "ignored_inputs": [
+      "soil_moisture",
+      "light",
+      "air_humidity"
+    ]
+  },
+  "warnings": []
+}

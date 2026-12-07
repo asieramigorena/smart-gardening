@@ -1,0 +1,9 @@
+{
+  "refill_fraction": {"min": 0.5, "max": 1.0, "step": 0.05},
+  "lookahead_h": {"min": 6, "max": 48, "step": 6},
+  "min_interval_h": {"min": 0, "max": 24, "step": 1},
+  "emergency_margin": {"min": 0.01, "max": 0.08, "step": 0.005},
+  "rain_cover_fraction": {"min": 0.3, "max": 1.0, "step": 0.05},
+  "blind_after_h": {"min": 12, "max": 120, "step": 6},
+  "soak_minutes": {"min": 15, "max": 90, "step": 5}
+}

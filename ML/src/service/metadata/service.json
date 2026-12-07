@@ -1,0 +1,55 @@
+{
+  "version": "1.0.0",
+  "host": "0.0.0.0",
+  "port": 8080,
+  "window_h": 72,
+  "full_window_h": 71,
+  "stale_after_h": 2,
+  "air_temp_max_age_h": 3,
+  "valid_for_h": 1,
+  "weather": {
+    "past_days": 3,
+    "forecast_days": 3,
+    "ttl_s": 3600,
+    "coordinate_decimals": 2
+  },
+  "horizons_h": [
+    6,
+    24,
+    48
+  ],
+  "ignorable_inputs": [
+    "soil_moisture",
+    "light",
+    "air_humidity"
+  ],
+  "routes": {
+    "decisions": "/v1/decisions",
+    "health": "/healthz",
+    "openapi": "/v1/openapi.yaml"
+  },
+  "openapi_file": "decision_api.openapi.yaml",
+  "problem_base": "https://github.com/asieramigorena/smart-gardening/docs/contracts/README.md#errors",
+  "reasons": {
+    "sensor fault": "The probe has no usable reading (the last good one is {hours_since_good:.1f} h old): hold until it reports again.",
+    "blind dose": "The probe has been down for {hours_since_good:.0f} h and the water balance says the bed is dry: a conservative dose of {water_l:.1f} L.",
+    "frost guard": "The air is at {air_temp:.1f} °C, at or below the {frost_c:g} °C frost guard: hold so the water does not freeze on the plants or in the lines.",
+    "recently irrigated": "The valve opened {hours_since_irrigation:.1f} h ago and that water is still soaking in: hold.",
+    "emergency": "θ {theta:.3f} is near the wilting point ({theta_wp:.3f}): refill to field capacity now, rain or not ({water_l:.1f} L).",
+    "at field capacity": "θ {theta:.3f} is at or above field capacity ({theta_fc:.3f}): hold.",
+    "rain expected": "The bed will need water within {lookahead} h, but the {rain:.1f} mm of rain forecast ({probability}) covers the dose: hold.",
+    "refill": "θ is forecast to drop below θ_refill ({theta_refill:.3f}) within {lookahead} h and the rain forecast does not cover the dose: refill {refill_pct:.0f} % of the deficit ({water_l:.1f} L in {openings} openings).",
+    "no need": "θ {theta:.3f} stays above θ_refill ({theta_refill:.3f}) for the next {lookahead} h: hold."
+  },
+  "warnings": {
+    "forecast_unavailable": "No weather forecast for the zone at decide_at: decided on the current reading alone.",
+    "short_window": "The readings cover {window_h:.0f} h; 72 h lets the model detect stuck probes and long outages.",
+    "no_valve_openings": "No valve openings in the window: if the valve did open, the bed may be watered twice.",
+    "probe_fault": "The probe failed the quality checks ({flags}); the decision did not use its value.",
+    "stale_reading": "The newest reading is {age_h:.1f} h old.",
+    "air_temp_unavailable": "No air temperature in the last {max_age_h:g} h: the frost guard could not act."
+  },
+  "max_body_bytes": 262144,
+  "max_drain_bytes": 4194304,
+  "drain_chunk_bytes": 65536
+}

@@ -1,0 +1,118 @@
+# Calibration stack: the server's reading path on the laptop, with local stand-ins for the AWS parts.
+#
+#   node (ssh -R) -> mosquitto -> iot-rule -> elasticmq -> ingest -> postgres
+#                                     (IoT Core)  (topic rule)  (SQS)   unchanged   unchanged migrations
+#   decision-api: the unchanged ML image; the checker feeds it with the decision service's own
+#   request builder (decision/decision/request.py) over the stored readings.
+#
+# Started and reset by tools/calibration/run.sh. Every port is on the laptop's loopback and no
+# port clashes with the dev stack (15432, 3000). Never used in production.
+
+name: smart-gardening-calibration
+
+services:
+  postgres:
+    image: postgres:17.12-trixie
+    environment:
+      POSTGRES_DB: smart_gardening
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: calib-postgres-password
+    ports:
+      - "127.0.0.1:25432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d smart_gardening"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    image: ghcr.io/amacneil/dbmate:2.38.1
+    command: ["--wait", "--no-dump-schema", "up"]
+    environment:
+      DATABASE_URL: postgres://postgres:calib-postgres-password@postgres:5432/smart_gardening?sslmode=disable
+      DBMATE_MIGRATIONS_DIR: /db/migrations
+    volumes:
+      - ../../../DB/migrations:/db/migrations:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  db-roles:
+    image: postgres:17.12-trixie
+    entrypoint: ["psql"]
+    command:
+      - --no-psqlrc
+      - --quiet
+      - --file=/db/set-role-passwords.sql
+      - --set=app_password=calib-app-password
+      - --set=grafana_password=calib-grafana-password
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGDATABASE: smart_gardening
+      PGPASSWORD: calib-postgres-password
+    volumes:
+      - ../../../DB/set-role-passwords.sql:/db/set-role-passwords.sql:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0.22
+    ports:
+      - "127.0.0.1:11883:1883"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  elasticmq:
+    image: softwaremill/elasticmq-native:1.6.14
+    volumes:
+      - ./elasticmq.conf:/opt/elasticmq.conf:ro
+
+  iot-rule:
+    build: ./iot_rule
+    image: smart-gardening/calibration-iot-rule:local
+    environment:
+      MQTT_HOST: mosquitto
+      QUEUE_URL: http://elasticmq:9324/000000000000/smart-gardening-ingest
+      AWS_ENDPOINT_URL_SQS: http://elasticmq:9324
+      AWS_REGION: eu-south-2
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+    depends_on: [mosquitto, elasticmq]
+    restart: on-failure
+
+  ingest:
+    build:
+      context: ../../..
+      dockerfile: DB/ingest/Dockerfile
+    image: smart-gardening/ingest:local
+    environment:
+      AWS_REGION: eu-south-2
+      AWS_ENDPOINT_URL_SQS: http://elasticmq:9324
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      INGEST_QUEUE_URL: http://elasticmq:9324/000000000000/smart-gardening-ingest
+      INGEST_DLQ_URL: http://elasticmq:9324/000000000000/smart-gardening-ingest-dlq
+      DATABASE_URL: postgresql://app:calib-app-password@postgres:5432/smart_gardening
+    depends_on:
+      db-roles:
+        condition: service_completed_successfully
+      elasticmq:
+        condition: service_started
+    restart: on-failure
+
+  decision-api:
+    build:
+      context: ../../..
+      dockerfile: ML/Dockerfile
+    image: smart-gardening/decision-api:local
+    environment:
+      API_PORT: "8080"
+    ports:
+      - "127.0.0.1:18080:8080"
+    # the site configuration, outside the image as on the server; ML_SITE_CONFIG overrides it
+    volumes:
+      - ${ML_SITE_CONFIG:-../../..}:/config:ro

@@ -1,0 +1,24 @@
+# Soil-moisture probes of the field nodes, read by the decision API (ML/src/service).
+# One [devices.<device_id>] table per node: the zone it sits in and how its raw ADC count
+# (soil_moisture_raw, 0-4095) becomes volumetric moisture θ (m³ of water per m³ of soil).
+#
+# Two-point calibration, linear between the points and clipped to [0, θ_sat of the zone's soil]:
+#   raw_dry  → theta_dry   probe in the bed's soil, air-dried (or a sample dried in an oven)
+#   raw_wet  → theta_wet   the same soil just after soaking it, once free water has drained (~θ_FC)
+# Measure θ of both samples by weight: (wet mass − dry mass) / (water density · sample volume).
+# The node's own SOIL_RAW_DRY / SOIL_RAW_WET (probe in air / in water) are NOT this: they give a
+# relative %, not θ.
+
+schema_version = 1
+
+# PROVISIONAL: measured on 07-12-2026 with the probe in air (raw 0) and its prongs in a glass of
+# water (raw ≈ 2030, median of 20 s; 2000-2060), not in the bed's soil: θ here is the share of
+# water around the prongs (0 in air, 1 in water). The node's node.env carries the same four numbers
+# (SOIL_RAW_DRY/WET, SOIL_THETA_DRY/WET). Replace with the soil calibration above when possible.
+[devices.pi-01]
+zone = "bed-1"
+raw_dry = 0
+raw_wet = 2030
+theta_dry = 0.0
+theta_wet = 1.0
+provisional = true

@@ -1,0 +1,13 @@
+# Public settings of the ML code (committed). Secrets and per-developer values go in .env;
+# a variable set in the environment or .env overrides the value here (core.Environment).
+
+[links]
+USCRN_URL = "https://www.ncei.noaa.gov/pub/data/uscrn/products/hourly02"
+ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+
+[cache]
+# Relative to the repository root; under data/ so downloads stay git-ignored
+USCRN_CACHE_DIR = "data/raw/uscrn"
+OPEN_METEO_CACHE_DIR = "data/raw/open_meteo/cache"

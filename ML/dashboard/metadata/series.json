@@ -1,0 +1,6 @@
+{
+  "site": {"name": "Bilbao", "lat": 43.263, "lon": -2.935},
+  "decimals": 3,
+  "bilbao": {"observed": "bilbao_observed.parquet", "issued": "bilbao_issued.parquet"},
+  "darrington": {"table": "WA_Darrington_21_NNE_hourly.parquet"}
+}

@@ -1,0 +1,88 @@
+{
+  "default_source": "FAO-56 table 19 midpoints; Rawls et al. (1982); FAO IWM manual 2",
+  "soils": [
+    {
+      "key": "sand",
+      "name": "Sand",
+      "theta_sat": 0.437,
+      "theta_fc": 0.12,
+      "theta_wp": 0.045,
+      "ksat_mm_h": 210.0,
+      "intake_rate_mm_h": 30.0
+    },
+    {
+      "key": "loamy_sand",
+      "name": "Loamy sand",
+      "theta_sat": 0.437,
+      "theta_fc": 0.15,
+      "theta_wp": 0.065,
+      "ksat_mm_h": 61.1,
+      "intake_rate_mm_h": 25.0
+    },
+    {
+      "key": "sandy_loam",
+      "name": "Sandy loam",
+      "theta_sat": 0.453,
+      "theta_fc": 0.23,
+      "theta_wp": 0.11,
+      "ksat_mm_h": 25.9,
+      "intake_rate_mm_h": 20.0
+    },
+    {
+      "key": "loam",
+      "name": "Loam",
+      "theta_sat": 0.463,
+      "theta_fc": 0.25,
+      "theta_wp": 0.12,
+      "ksat_mm_h": 13.2,
+      "intake_rate_mm_h": 12.0
+    },
+    {
+      "key": "silt_loam",
+      "name": "Silt loam",
+      "theta_sat": 0.501,
+      "theta_fc": 0.29,
+      "theta_wp": 0.15,
+      "ksat_mm_h": 6.8,
+      "intake_rate_mm_h": 10.0
+    },
+    {
+      "key": "silty_clay_loam",
+      "name": "Silty clay loam",
+      "theta_sat": 0.471,
+      "theta_fc": 0.335,
+      "theta_wp": 0.205,
+      "ksat_mm_h": 2.3,
+      "intake_rate_mm_h": 6.0
+    },
+    {
+      "key": "silty_clay",
+      "name": "Silty clay",
+      "theta_sat": 0.479,
+      "theta_fc": 0.36,
+      "theta_wp": 0.23,
+      "ksat_mm_h": 1.2,
+      "intake_rate_mm_h": 4.0
+    },
+    {
+      "key": "clay",
+      "name": "Clay",
+      "theta_sat": 0.475,
+      "theta_fc": 0.36,
+      "theta_wp": 0.22,
+      "ksat_mm_h": 0.6,
+      "intake_rate_mm_h": 3.0
+    },
+    {
+      "key": "raised_bed_mix",
+      "name": "Raised-bed mix (loam + compost)",
+      "theta_sat": 0.6,
+      "theta_fc": 0.35,
+      "theta_wp": 0.12,
+      "ksat_mm_h": 40.0,
+      "intake_rate_mm_h": 25.0,
+      "source": "typical values for a loam-compost blend; measure if possible",
+      "_note": "Raised beds are usually filled with a peat or compost blend: high porosity and holding capacity. Typical values for a 1:1 loam-compost mix."
+    }
+  ]
+}

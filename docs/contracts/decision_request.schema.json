@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/asieramigorena/smart-gardening/docs/contracts/decision_request.schema.json",
+  "title": "Irrigation decision request",
+  "description": "Body of POST /v1/decisions. The API is stateless: everything it needs about the node comes in this request (the recent readings and the valve openings); weather and the zone's configuration are looked up by the server.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "zone", "device_id", "decide_at", "readings", "valve_openings"],
+  "properties": {
+    "schema_version": {
+      "description": "Contract version. Bumped on any breaking change.",
+      "const": 1
+    },
+    "zone": {
+      "description": "Zone to decide for; must be configured on the server (garden.toml).",
+      "$ref": "readings.schema.json#/$defs/zone"
+    },
+    "device_id": {
+      "description": "Node whose readings these are; selects the probe calibration on the server.",
+      "$ref": "readings.schema.json#/$defs/device_id"
+    },
+    "decide_at": {
+      "description": "The instant the decision is for, UTC. Normally now. Every reading and opening must be at or before it, and at most 72 h before it.",
+      "$ref": "readings.schema.json#/$defs/utc_timestamp"
+    },
+    "readings": {
+      "description": "The node's readings in the window before decide_at, in any order, as the node published them. At least one; 72 h is recommended (stuck-probe detection needs 72 h, the outage failsafe 48 h).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1000,
+      "items": { "$ref": "#/$defs/reading" }
+    },
+    "valve_openings": {
+      "description": "Valve openings of this zone in the same window, from the irrigation_finished events (or irrigation_started for one still running). Required, empty when the valve did not open: without it the server cannot tell a dose that is still soaking in from a dry bed.",
+      "type": "array",
+      "maxItems": 500,
+      "items": { "$ref": "#/$defs/valve_opening" }
+    }
+  },
+  "$defs": {
+    "reading": {
+      "description": "One reading of the node: the fields of readings.schema.json that change from reading to reading.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ts", "soil_moisture_raw"],
+      "properties": {
+        "ts": { "$ref": "readings.schema.json#/$defs/utc_timestamp" },
+        "soil_moisture_raw": { "$ref": "readings.schema.json#/properties/soil_moisture_raw" },
+        "soil_moisture": { "$ref": "readings.schema.json#/properties/soil_moisture" },
+        "light": { "$ref": "readings.schema.json#/properties/light" },
+        "air_temp": { "$ref": "readings.schema.json#/properties/air_temp" },
+        "air_humidity": { "$ref": "readings.schema.json#/properties/air_humidity" }
+      }
+    },
+    "valve_opening": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["started_at", "duration_s"],
+      "properties": {
+        "started_at": {
+          "description": "When the valve opened (ts of irrigation_started), UTC.",
+          "$ref": "readings.schema.json#/$defs/utc_timestamp"
+        },
+        "duration_s": {
+          "description": "Seconds the valve was open (duration_s of irrigation_finished; the planned duration if it is still open).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 900
+        }
+      }
+    }
+  }
+}

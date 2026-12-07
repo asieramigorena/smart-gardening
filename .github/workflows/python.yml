@@ -1,0 +1,256 @@
+name: Python
+
+# No `paths` filter on the triggers: a workflow skipped by `paths` never reports a status,
+# which would block PRs if `Python / lint`, `Python / contracts`, `Python / ingest`,
+# `Python / decision`, `Python / node` or `Python / ml` is a required check. The `changes` job decides instead, and a
+# skipped job counts as passed.
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # list the files changed in the PR
+    outputs:
+      python: ${{ steps.filter.outputs.python }}
+      contracts: ${{ steps.filter.outputs.contracts }}
+      ingest: ${{ steps.filter.outputs.ingest }}
+      decision: ${{ steps.filter.outputs.decision }}
+      node: ${{ steps.filter.outputs.node }}
+      ml: ${{ steps.filter.outputs.ml }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect changes
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # On push, compare with the previous commit of the same branch (default would be main).
+          # Ignored on pull_request, which uses the PR's changed files.
+          base: ${{ github.ref }}
+          filters: |
+            python:
+              - "node/**"
+              - "ML/**"
+              - "garden.toml"
+              - "devices.toml"
+              - "DB/**"
+              - "decision/**"
+              - "tools/**"
+              - "docs/contracts/**"
+              - ".github/workflows/python.yml"
+            contracts:
+              - "docs/contracts/**"
+              - ".github/workflows/python.yml"
+            # The ingestion service, the simulator and the e2e check validate against the contract schemas;
+            # the calibration check builds its requests with decision/decision/request.py.
+            ingest:
+              - "DB/**"
+              - "tools/**"
+              - "decision/**"
+              - "docs/contracts/**"
+              - ".github/workflows/python.yml"
+            # The decision service validates its requests, the API's answers and its commands against
+            # the contract schemas.
+            decision:
+              - "decision/**"
+              - "docs/contracts/**"
+              - ".github/workflows/python.yml"
+            # The node validates its readings against the contract schemas before sending.
+            node:
+              - "node/**"
+              - "docs/contracts/**"
+              - ".github/workflows/python.yml"
+            # The controller reads its command limits from docs/contracts/commands.schema.json; the
+            # site configuration (garden.toml, devices.toml at the root) is validated by the ML tests.
+            ml:
+              - "ML/**"
+              - "garden.toml"
+              - "devices.toml"
+              - "docs/contracts/**"
+              - ".github/workflows/python.yml"
+
+  lint:
+    name: lint
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      # Pinned so a new ruff release cannot break CI without a code change.
+      - name: Install ruff
+        run: pip install ruff==0.17.5
+
+      # Real errors only (syntax errors, undefined names, unused imports...), no style rules.
+      - name: Lint
+        run: ruff check node ML DB decision tools docs/contracts --select E4,E7,E9,F --output-format=github
+
+  contracts:
+    name: contracts
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      # Pinned in docs/contracts/requirements.txt.
+      - name: Install jsonschema
+        run: pip install -r docs/contracts/requirements.txt
+
+      # Schemas are valid draft 2020-12, valid examples pass and invalid ones fail.
+      - name: Test message contract
+        run: python -m unittest discover -s docs/contracts -p "test_*.py" -v
+
+  ingest:
+    name: ingest
+    needs: changes
+    if: needs.changes.outputs.ingest == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      # Pinned in DB/ingest/requirements.txt (also covers the simulator test) and
+      # tools/e2e_check/requirements.txt (same versions).
+      - name: Install dependencies
+        run: pip install -r DB/ingest/requirements.txt -r tools/e2e_check/requirements.txt
+
+      # SQS and PostgreSQL are mocked: no AWS access and no database needed.
+      - name: Test ingestion service
+        run: python -m unittest discover -s DB/ingest/tests -t DB/ingest -v
+
+      - name: Test simulator
+        run: python -m unittest discover -s tools/simulator -v
+
+      # AWS and PostgreSQL are mocked.
+      - name: Test end-to-end check
+        run: python -m unittest discover -s tools/e2e_check -v
+
+      # No stack needed: database and API are not touched by these tests.
+      - name: Test calibration check
+        run: python -m unittest discover -s tools/calibration -v
+
+  decision:
+    name: decision
+    needs: changes
+    if: needs.changes.outputs.decision == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      # Pinned in decision/requirements.txt.
+      - name: Install dependencies
+        run: pip install -r decision/requirements.txt
+
+      # The decision API, PostgreSQL and AWS IoT are mocked: no network, no database, no AWS.
+      - name: Test decision service
+        run: python -m unittest discover -s decision/tests -t decision -v
+
+  node:
+    name: node
+    needs: changes
+    if: needs.changes.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      # --no-deps, as on the Pi (see node/setup.sh): grove.py would pull RPi.GPIO, which does not
+      # build here. The hardware modules (grove, lgpio) are imported lazily, so the tests run without them.
+      - name: Install dependencies
+        run: pip install --no-deps -r node/requirements.txt
+
+      # No hardware and no network: sensors and DHT11 frames are simulated.
+      - name: Test node
+        run: python -m unittest discover -s node/tests -t node -v
+        env:
+          PYTHONPATH: node/src
+
+  ml:
+    name: ml
+    needs: changes
+    if: needs.changes.outputs.ml == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: ML/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r ML/requirements.txt
+
+      # Same command as ML/run.sh test and ./dev.sh test ml: each test adds ML/src to sys.path itself.
+      # No network and no secrets: the tests build their data in memory. The dashboard inference tests
+      # are skipped, as they need data/dashboard/app, which is built from downloaded data.
+      - name: Test ML
+        run: python -m unittest discover -s ML/tests -v

@@ -1,0 +1,9 @@
+{
+  "source": "FAO Irrigation Water Management manual 4",
+  "application_efficiency": {
+    "drip": 0.9,
+    "micro_sprinkler": 0.85,
+    "sprinkler": 0.75,
+    "soaker_hose": 0.8
+  }
+}

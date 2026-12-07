@@ -2,6 +2,41 @@
 .venv/
 __pycache__/
 *.pyc
+*.egg-info/
+.ruff_cache/
 data/
 .DS_Store
 CLAUDE.md
+
+# Secrets
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+# Saved plans can contain secrets in plain text
+tfplan
+*.tfplan
+*.tfplan.json
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# Partial backend config (contains the account ID); see infra/backend.hcl.example
+backend.hcl
+*.pdf
+
+# Personal editor settings
+.vscode/
+
+# Calibration check runs (tools/calibration/run.sh)
+tools/calibration/runs/

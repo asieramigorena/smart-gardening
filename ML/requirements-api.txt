@@ -1,0 +1,11 @@
+# Runtime dependencies of the decision API container (ML/Dockerfile), pinned to the tested versions.
+# The training pipeline, notebooks and dashboard need more: see ML/requirements.txt.
+numpy==2.5.4
+pandas==3.1.1
+requests==2.34.2
+python-dotenv==1.2.4
+jsonschema==4.26.0
+# Enables the "date-time" format check of the contract schemas (same as docs/contracts).
+rfc3339-validator==0.1.4
+# Time zones for the crop calendar (the slim image has no system tz database).
+tzdata==2026.6

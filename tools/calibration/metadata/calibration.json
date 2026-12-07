@@ -1,0 +1,16 @@
+{
+  "database_url": "postgresql://app:calib-app-password@localhost:25432/smart_gardening",
+  "api_url": "http://localhost:18080",
+  "decisions_route": "/v1/decisions",
+  "api_timeout_s": 60,
+  "ingest_timeout_s": 120,
+  "poll_interval_s": 2,
+  "value_tolerance": 1e-6,
+  "fidelity_tolerance": 0.003,
+  "quiet_warnings": ["no_valve_openings", "short_window"],
+  "agreement": {
+    "max_gain_error": 0.05,
+    "max_offset": 0.02,
+    "max_abs_error": 0.03
+  }
+}
