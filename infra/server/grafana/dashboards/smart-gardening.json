@@ -13,6 +13,33 @@
         "from": "now-24h",
         "to": "now"
     },
+        "annotations": {
+        "list": [
+            {
+                "name": "Irrigation",
+                "enable": true,
+                "hide": false,
+                "iconColor": "blue",
+                "datasource": {
+                    "type": "postgres",
+                    "uid": "smart-gardening-pg"
+                },
+                "filter": {
+                    "exclude": false,
+                    "ids": [
+                        1
+                    ]
+                },
+                "target": {
+                    "refId": "Anno",
+                    "editorMode": "code",
+                    "format": "table",
+                    "rawQuery": true,
+                    "rawSql": "SELECT e.ts - make_interval(secs => COALESCE(e.duration_s, 0)) AS time, e.ts AS timeend, 'Irrigation ' || round(COALESCE(e.duration_s, 0) / 60.0, 1) || ' min' || COALESCE(', ' || round(d.water_l, 1) || ' L', '') AS text, dev.zone_id AS tags FROM irrigation_events e JOIN devices dev ON dev.id = e.device_id LEFT JOIN decisions d ON d.command_id = e.command_id WHERE e.type = 'irrigation_finished' AND $__timeFilter(e.ts) AND dev.zone_id IN ($zone) AND dev.zone_id <> 'e2e-test' AND e.device_id IN ($device) ORDER BY 1;"
+                }
+            }
+        ]
+    },
     "templating": {
         "list": [
             {

@@ -306,6 +306,7 @@ never-executed commands, and readings in the `e2e-test` zone, which must not app
   '%rain%'`) by the `baseline_liters` constant (default 4.5 L, in Dashboard settings ->
   Variables). Both are provisional: the `reason` format is set by the decision service, and
   there is no baseline in the database yet.
+  Irrigation marks: blue bands on the Water in the bed panel, from the irrigation_finished events
 
 ### Editing the dashboard
 
