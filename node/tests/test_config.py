@@ -92,14 +92,29 @@ class LoadConfigTest(unittest.TestCase):
         cfg = load_config(self.dir, environ={})
         self.assertEqual((cfg.soil_raw_dry, cfg.soil_raw_wet), (0, 4095))
         self.assertAlmostEqual(cfg.soil_bed_volume_m3, 0.96)
-        self.assertEqual(len(cfg.defaulted), 5)
+        self.assertEqual((cfg.soil_theta_dry, cfg.soil_theta_wet), (0.0, 1.0))
+        self.assertEqual(len(cfg.defaulted), 7)
 
     def test_each_setting_defaults_on_its_own(self):
         self._write(ENV + "SOIL_RAW_WET=2000\nSOIL_BED_LENGTH_M=10\n")
         cfg = load_config(self.dir, environ={})
         self.assertEqual((cfg.soil_raw_dry, cfg.soil_raw_wet), (0, 2000))
         self.assertAlmostEqual(cfg.soil_bed_volume_m3, 4.0)  # 10 x 1.0 x 0.4
-        self.assertEqual(cfg.defaulted, ("SOIL_RAW_DRY", "SOIL_BED_WIDTH_M", "SOIL_BED_DEPTH_M"))
+        self.assertEqual(cfg.defaulted,
+                         ("SOIL_RAW_DRY", "SOIL_THETA_DRY", "SOIL_THETA_WET", "SOIL_BED_WIDTH_M", "SOIL_BED_DEPTH_M"))
+
+    def test_soil_theta_points_are_read(self):
+        self._write(ENV + "SOIL_THETA_DRY=0.05\nSOIL_THETA_WET=0.25\n")
+        cfg = load_config(self.dir, environ={})
+        self.assertEqual((cfg.soil_theta_dry, cfg.soil_theta_wet), (0.05, 0.25))
+
+    def test_soil_theta_points_must_be_ordered_fractions(self):
+        for extra in ("SOIL_THETA_DRY=0.3\nSOIL_THETA_WET=0.2\n", "SOIL_THETA_WET=1.5\n",
+                      "SOIL_THETA_DRY=-0.1\n", "SOIL_THETA_DRY=abc\n"):
+            with self.subTest(extra=extra.strip()):
+                self._write(ENV + extra)
+                with self.assertRaises(ConfigError):
+                    load_config(self.dir, environ={})
 
     def test_soil_calibration_accepts_increasing_and_decreasing_pairs(self):
         self._write(ENV + "SOIL_RAW_DRY=0\nSOIL_RAW_WET=2800\n")

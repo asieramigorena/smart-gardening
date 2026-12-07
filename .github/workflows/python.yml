@@ -57,10 +57,12 @@ jobs:
             contracts:
               - "docs/contracts/**"
               - ".github/workflows/python.yml"
-            # The ingestion service, the simulator and the e2e check validate against the contract schemas.
+            # The ingestion service, the simulator and the e2e check validate against the contract schemas;
+            # the calibration check builds its requests with decision/decision/request.py.
             ingest:
               - "DB/**"
               - "tools/**"
+              - "decision/**"
               - "docs/contracts/**"
               - ".github/workflows/python.yml"
             # The decision service validates its requests, the API's answers and its commands against
@@ -162,6 +164,10 @@ jobs:
       # AWS and PostgreSQL are mocked.
       - name: Test end-to-end check
         run: python -m unittest discover -s tools/e2e_check -v
+
+      # No stack needed: database and API are not touched by these tests.
+      - name: Test calibration check
+        run: python -m unittest discover -s tools/calibration -v
 
   decision:
     name: decision

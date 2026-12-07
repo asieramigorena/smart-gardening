@@ -51,6 +51,8 @@ def take_reading(
     soil_raw_dry=None,
     soil_raw_wet=None,
     soil_bed_volume_m3=None,
+    soil_theta_dry=0.0,
+    soil_theta_wet=1.0,
 ):
     errors = {}
     values = sensors.read_all(errors, adc_address=adc_address)
@@ -59,6 +61,7 @@ def take_reading(
     return contract.build_reading(
         device_id, zone, datetime.now(timezone.utc), values,
         soil_raw_dry=soil_raw_dry, soil_raw_wet=soil_raw_wet, soil_bed_volume_m3=soil_bed_volume_m3,
+        soil_theta_dry=soil_theta_dry, soil_theta_wet=soil_theta_wet,
     )
 
 
@@ -70,6 +73,7 @@ def publish_reading(publisher, validator):
         cfg.thing_name, cfg.zone, adc_address=cfg.adc_address,
         soil_raw_dry=cfg.soil_raw_dry, soil_raw_wet=cfg.soil_raw_wet,
         soil_bed_volume_m3=cfg.soil_bed_volume_m3,
+        soil_theta_dry=cfg.soil_theta_dry, soil_theta_wet=cfg.soil_theta_wet,
     )
     try:
         payload = contract.encode(body, validator)
@@ -109,6 +113,8 @@ def main():
             device_id, zone, adc_address=adc_address,
             soil_raw_dry=soil_raw_dry, soil_raw_wet=soil_raw_wet,
             soil_bed_volume_m3=cfg.soil_bed_volume_m3 if cfg else NodeConfig.soil_bed_volume_m3,
+            soil_theta_dry=cfg.soil_theta_dry if cfg else NodeConfig.soil_theta_dry,
+            soil_theta_wet=cfg.soil_theta_wet if cfg else NodeConfig.soil_theta_wet,
         )
         print(f"topic: {cfg.topic if cfg else '(node not provisioned)'}")
         try:

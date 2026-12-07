@@ -17,7 +17,7 @@ One-time setup, then everything runs from the scripts below in a terminal. Needs
 | `DB/` | migrations and the SQS → PostgreSQL ingestion service | server | `python -m ingest` |
 | `decision/` | decision service: asks the decision API every hour, stores `decisions`, publishes commands | server, container `decision` | `python -m decision [--once] [--dry-run]` |
 | `docs/contracts/` | message schemas shared by the node, ingest and tools | — | `test_contracts.py` |
-| `tools/` | reading simulator and end-to-end check | laptop | `simulate.py`, `e2e_check.py` |
+| `tools/` | reading simulator, end-to-end check, node → ML calibration check | laptop | `simulate.py`, `e2e_check.py`, `calibration/run.sh` |
 | `ML/src/` | production ML: data, training set, behavior tree | server (planned) | `ML/run.sh` |
 | `ML/src/service/` | decision API: the model over HTTP, port 8080 (`docs/contracts/decision_api.openapi.yaml`) | server, container `decision-api` | `ML/run.sh api`, `ML/run.sh api-image` |
 | `ML/notebooks/` | research: baselines, season replay | laptop | `ML/run.sh baselines`, `replay` |

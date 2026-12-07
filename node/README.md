@@ -64,6 +64,8 @@ See [`node.env.example`](node.env.example) for a template. Environment variables
 | `GROVE_ADC_ADDRESS` | No | `0x08` | Hat I2C ADC address (`0x03–0x77`; `0x04` for older STM32 hats) |
 | `SOIL_RAW_DRY` | No | `0` | Raw ADC value when dry (`0–4095`) |
 | `SOIL_RAW_WET` | No | `4095` | Raw ADC value when wet (`0–4095`); must differ from `SOIL_RAW_DRY` |
+| `SOIL_THETA_DRY` | No | `0.0` | Volumetric water content θ (m³/m³) at `SOIL_RAW_DRY` |
+| `SOIL_THETA_WET` | No | `1.0` | θ at `SOIL_RAW_WET`; `0 ≤ SOIL_THETA_DRY < SOIL_THETA_WET ≤ 1` |
 | `SOIL_BED_LENGTH_M` | No | `2.4` | Bed length in metres |
 | `SOIL_BED_WIDTH_M` | No | `1.0` | Bed width in metres |
 | `SOIL_BED_DEPTH_M` | No | `0.4` | Soil depth in metres |
@@ -72,19 +74,27 @@ Set `SMART_GARDENING_CONFIG_DIR` (default `/etc/smart-gardening`) to load config
 
 ### Soil moisture calibration
 
-Until the sensor is calibrated, `soil_moisture` uses the default values (see below). To calibrate it:
+Until the sensor is calibrated, `soil_moisture` uses the default values (see below). The
+calibration is two points, each a raw ADC reading and the θ (m³/m³) of the soil it was taken in,
+and the **same four numbers** go in `node.env` and in the device's entry of
+`ML/config/devices.toml`, so the node and the decision API agree:
 
-1. Keep the sensor probes clean and dry in the air, and read the raw ADC value with `--dry-run`:
+1. Fill a pot with soil from the bed, air-dried. Push the probe in to the same depth as in the
+   bed and read the raw value (a few times, take the median):
 
    ```bash
-   ./run.sh -m gardening_node.scheduler --dry-run
+   ./run.sh -m gardening_node.check_sensors -n 5
    ```
 
-   Record `"soil_moisture_raw"` as `SOIL_RAW_DRY`.
+   That is `SOIL_RAW_DRY` / `raw_dry`; `SOIL_THETA_DRY` / `theta_dry` is about 0.05 for loam
+   (or measure it by weight, see `ML/config/devices.toml`).
 
-2. Submerge only the metal probes in a glass of water (keep the upper PCB and connector dry) and run `--dry-run` again. Record `"soil_moisture_raw"` as `SOIL_RAW_WET`.
+2. Soak the same pot, let the free water drain for about 30 minutes and read again: that is
+   `SOIL_RAW_WET` / `raw_wet`, and `SOIL_THETA_WET` / `theta_wet` is about field capacity
+   (0.25 for loam).
 
-3. Add both values to `/etc/smart-gardening/node.env` and restart the service:
+3. Write the four values to `/etc/smart-gardening/node.env` and to `ML/config/devices.toml`
+   (drop `provisional = true`), restart the node service and redeploy the decision API:
 
    ```bash
    sudo systemctl restart smart-gardening-node
@@ -92,16 +102,26 @@ Until the sensor is calibrated, `soil_moisture` uses the default values (see bel
 
 4. Set the real bed size (`SOIL_BED_LENGTH_M`, `SOIL_BED_WIDTH_M`, `SOIL_BED_DEPTH_M`) too.
 
-   The calculation handles both sensor polarities (raw increasing or decreasing when wet) and clamps the water content to 0-1.
+5. Check that both sides agree: `tools/calibration/run.sh <user>@<node-host>` must end with
+   `OK   calibrated`.
+
+The calculation handles both sensor polarities (raw increasing or decreasing when wet).
 
 ### Soil moisture in m3
 
 `soil_moisture` is the water in the whole bed, in m3:
 
 ```
-VWC = (raw - SOIL_RAW_DRY) / (SOIL_RAW_WET - SOIL_RAW_DRY)        (clamped to 0-1)
-soil_moisture (m3) = VWC x SOIL_BED_LENGTH_M x SOIL_BED_WIDTH_M x SOIL_BED_DEPTH_M
+θ = SOIL_THETA_DRY + (raw - SOIL_RAW_DRY) · (SOIL_THETA_WET - SOIL_THETA_DRY) / (SOIL_RAW_WET - SOIL_RAW_DRY)
+                                                                  (clamped to 0-1)
+soil_moisture (m3) = θ x SOIL_BED_LENGTH_M x SOIL_BED_WIDTH_M x SOIL_BED_DEPTH_M
 ```
+
+With the default θ points (0 and 1) θ is the relative position between the dry and wet
+readings. **Set the four calibration values to the same numbers as the device's entry in
+`ML/config/devices.toml`** (`raw_dry`, `raw_wet`, `theta_dry`, `theta_wet`): the decision API
+converts `soil_moisture_raw` with those, and the node's `soil_moisture` then means the same
+thing. `tools/calibration/run.sh` checks that both agree (see `tools/calibration/README.md`).
 
 Values set in `node.env` (or as environment variables) are always used, and `provision.sh` keeps
 them when it is run again. Unset values take these defaults, and the service logs a warning listing them:

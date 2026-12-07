@@ -62,28 +62,32 @@ def parse_utc(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-# Linear two-point estimate between the dry and wet readings of the sensor (our own
-# approximation, not a published calibration). It equals the volumetric water content
-# (theta = water volume / soil volume, https://es.wikipedia.org/wiki/Contenido_de_agua)
-# only if the wet point means a content of 1.0; with wet measured in saturated soil it is
-# a relative saturation, and theta would be about this value times the saturated content.
-def volumetric_water_content(raw, dry, wet):
-    """Raw ADC value as a 0-1 fraction between the dry and wet readings (either polarity)."""
+# Linear two-point calibration (our own approximation, not a published one): raw_dry reads
+# theta_dry and raw_wet reads theta_wet, linear in between and beyond, clamped to 0-1. With the
+# default points (0 and 1) it is the relative position between the dry and wet readings, which
+# is the volumetric water content (theta = water volume / soil volume,
+# https://es.wikipedia.org/wiki/Contenido_de_agua) only if the wet point means a content of 1.0.
+# With theta measured in the bed's soil (SOIL_THETA_DRY / SOIL_THETA_WET, see node/README.md) it
+# is theta, and it matches the decision API's calibration (ML/config/devices.toml) when both use
+# the same four numbers.
+def volumetric_water_content(raw, dry, wet, theta_dry=0.0, theta_wet=1.0):
+    """Raw ADC value as theta through the two calibration points (either polarity), clamped to 0-1."""
     if raw is None or dry is None or wet is None:
         return None
-    return max(0.0, min(1.0, (raw - dry) / (wet - dry)))
+    theta = theta_dry + (raw - dry) * (theta_wet - theta_dry) / (wet - dry)
+    return max(0.0, min(1.0, theta))
 
 
-def soil_water_m3(raw, dry, wet, soil_volume_m3):
-    """soil_moisture of the contract: water in the whole bed in m3 (VWC x soil volume)."""
-    vwc = volumetric_water_content(raw, dry, wet)
+def soil_water_m3(raw, dry, wet, soil_volume_m3, theta_dry=0.0, theta_wet=1.0):
+    """soil_moisture of the contract: water in the whole bed in m3 (theta x soil volume)."""
+    vwc = volumetric_water_content(raw, dry, wet, theta_dry, theta_wet)
     if vwc is None or soil_volume_m3 is None:
         return None
     return round(vwc * soil_volume_m3, 4)  # 0.1 L resolution
 
 
 def build_reading(device_id, zone, taken_at, sensor_values, soil_raw_dry=None, soil_raw_wet=None,
-                  soil_bed_volume_m3=None):
+                  soil_bed_volume_m3=None, soil_theta_dry=0.0, soil_theta_wet=1.0):
     """Readings body. `taken_at` is a timezone-aware datetime; `sensor_values`
     comes from sensors.read_all()."""
     body = {
@@ -94,7 +98,8 @@ def build_reading(device_id, zone, taken_at, sensor_values, soil_raw_dry=None, s
         **sensor_values,
     }
     soil_moisture = soil_water_m3(
-        sensor_values.get("soil_moisture_raw"), soil_raw_dry, soil_raw_wet, soil_bed_volume_m3
+        sensor_values.get("soil_moisture_raw"), soil_raw_dry, soil_raw_wet, soil_bed_volume_m3,
+        soil_theta_dry, soil_theta_wet,
     )
     if soil_moisture is not None:
         body["soil_moisture"] = soil_moisture

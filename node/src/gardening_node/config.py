@@ -23,13 +23,17 @@ SOIL_BED_KEYS = ("SOIL_BED_LENGTH_M", "SOIL_BED_WIDTH_M", "SOIL_BED_DEPTH_M")
 SOIL_DEFAULTS = {
     "SOIL_RAW_DRY": 0,
     "SOIL_RAW_WET": MAX_SOIL_RAW,
+    # theta (m3/m3) at the dry and wet readings; 0 and 1 make soil_moisture a relative 0-1 scale
+    "SOIL_THETA_DRY": 0.0,
+    "SOIL_THETA_WET": 1.0,
     "SOIL_BED_LENGTH_M": 2.4,
     "SOIL_BED_WIDTH_M": 1.0,
     "SOIL_BED_DEPTH_M": 0.4,
 }
 REQUIRED = ("IOT_ENDPOINT", "THING_NAME", "ZONE")
 OPTIONAL_PATHS = ("IOT_CERT", "IOT_KEY", "IOT_ROOT_CA")
-OPTIONAL_SETTINGS = ("READ_INTERVAL_S", "GROVE_ADC_ADDRESS", "SOIL_RAW_DRY", "SOIL_RAW_WET", *SOIL_BED_KEYS)
+OPTIONAL_SETTINGS = ("READ_INTERVAL_S", "GROVE_ADC_ADDRESS", "SOIL_RAW_DRY", "SOIL_RAW_WET", "SOIL_THETA_DRY",
+                     "SOIL_THETA_WET", *SOIL_BED_KEYS)
 # Patterns of docs/contracts/README.md ("Common fields")
 _PATTERNS = {
     "THING_NAME": re.compile(r"[A-Za-z0-9_-]{1,64}"),  # device_id
@@ -53,6 +57,8 @@ class NodeConfig:
     adc_address: int = DEFAULT_ADC_ADDRESS
     soil_raw_dry: int = SOIL_DEFAULTS["SOIL_RAW_DRY"]
     soil_raw_wet: int = SOIL_DEFAULTS["SOIL_RAW_WET"]
+    soil_theta_dry: float = SOIL_DEFAULTS["SOIL_THETA_DRY"]
+    soil_theta_wet: float = SOIL_DEFAULTS["SOIL_THETA_WET"]
     soil_bed_volume_m3: float = (
         SOIL_DEFAULTS["SOIL_BED_LENGTH_M"] * SOIL_DEFAULTS["SOIL_BED_WIDTH_M"] * SOIL_DEFAULTS["SOIL_BED_DEPTH_M"]
     )
@@ -116,6 +122,21 @@ def _parse_soil_calibration(values):
     return dry, wet
 
 
+def _parse_soil_theta(values):
+    """(dry, wet) theta of the two calibration points; 0 <= dry < wet <= 1."""
+    parsed = []
+    for name in ("SOIL_THETA_DRY", "SOIL_THETA_WET"):
+        raw = values.get(name) or SOIL_DEFAULTS[name]
+        try:
+            parsed.append(float(raw))
+        except ValueError as exc:
+            raise ConfigError(f"{name}={raw!r} must be a number") from exc
+    dry, wet = parsed
+    if not 0.0 <= dry < wet <= 1.0:
+        raise ConfigError(f"need 0 <= SOIL_THETA_DRY < SOIL_THETA_WET <= 1, got {dry} and {wet}")
+    return dry, wet
+
+
 def _parse_bed_volume(values):
     """Soil volume of the bed (length x width x depth, in metres)."""
     volume = 1.0
@@ -159,6 +180,7 @@ def load_config(directory=None, environ=None):
     read_interval_s = _parse_read_interval(values.get("READ_INTERVAL_S"))
     adc_address = _parse_adc_address(values.get("GROVE_ADC_ADDRESS"))
     soil_raw_dry, soil_raw_wet = _parse_soil_calibration(values)
+    soil_theta_dry, soil_theta_wet = _parse_soil_theta(values)
 
     soil_bed_volume_m3 = _parse_bed_volume(values)
 
@@ -180,6 +202,8 @@ def load_config(directory=None, environ=None):
         adc_address=adc_address,
         soil_raw_dry=soil_raw_dry,
         soil_raw_wet=soil_raw_wet,
+        soil_theta_dry=soil_theta_dry,
+        soil_theta_wet=soil_theta_wet,
         soil_bed_volume_m3=soil_bed_volume_m3,
         defaulted=tuple(key for key in SOIL_DEFAULTS if not values.get(key)),
     )

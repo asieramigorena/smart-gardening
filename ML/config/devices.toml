@@ -11,12 +11,14 @@
 
 schema_version = 1
 
-# PROVISIONAL: placeholder points (the dashboard's raw axis suggests the counts stay within 0-100).
-# Calibrate pi-01 in its bed before trusting a dose.
+# PROVISIONAL: measured on 07-12-2026 with the probe in air (raw 0) and its prongs in a glass of
+# water (raw ≈ 2030, median of 20 s; 2000-2060), not in the bed's soil: θ here is the share of
+# water around the prongs (0 in air, 1 in water). The node's node.env carries the same four numbers
+# (SOIL_RAW_DRY/WET, SOIL_THETA_DRY/WET). Replace with the soil calibration above when possible.
 [devices.pi-01]
 zone = "bed-1"
 raw_dry = 0
-raw_wet = 100
-theta_dry = 0.05
-theta_wet = 0.25
+raw_wet = 2030
+theta_dry = 0.0
+theta_wet = 1.0
 provisional = true

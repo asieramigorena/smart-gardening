@@ -37,3 +37,6 @@ backend.hcl
 
 # Personal editor settings
 .vscode/
+
+# Calibration check runs (tools/calibration/run.sh)
+tools/calibration/runs/

@@ -39,7 +39,7 @@ Environment
 
 Checks (same commands and pinned versions as .github/workflows)
   lint                  ruff, CI's rule set
-  test [suite...]       unit tests; suites: ml node contracts ingest decision simulator e2e (default: all)
+  test [suite...]       unit tests; suites: ml node contracts ingest decision simulator e2e calibration (default: all)
   test ingest-db        the ingestion store against the local dev database (needs services up)
   terraform             fmt -check, validate and tflint on infra/ (needs terraform, tflint)
   secrets               gitleaks over the working tree (needs gitleaks)
@@ -74,7 +74,7 @@ run_suite() {
       need_uv; bold "== decision (decision/tests)"
       uv run -q --no-project --python "$CI_PYTHON" --with-requirements decision/requirements.txt \
         python -m unittest discover -s decision/tests -t decision ;;
-    ingest|simulator|e2e|ingest-db)
+    ingest|simulator|e2e|calibration|ingest-db)
       need_uv
       local args
       case "$1" in
@@ -85,18 +85,19 @@ run_suite() {
                    args=(-s DB/ingest/tests -t DB/ingest -p "test_store_integration.py") ;;
         simulator) bold "== simulator (tools/simulator)"; args=(-s tools/simulator) ;;
         e2e)       bold "== e2e check (tools/e2e_check)"; args=(-s tools/e2e_check) ;;
+        calibration) bold "== calibration check (tools/calibration)"; args=(-s tools/calibration) ;;
       esac
       INGEST_TEST_DATABASE_URL="$([ "$1" = ingest-db ] && echo "$DEV_DB_APP" || echo "${INGEST_TEST_DATABASE_URL:-}")" \
         uv run -q --no-project --python "$CI_PYTHON" \
           --with-requirements DB/ingest/requirements.txt --with-requirements tools/e2e_check/requirements.txt \
           python -m unittest discover "${args[@]}" ;;
-    *) fail "unknown suite '$1' (ml node contracts ingest decision simulator e2e ingest-db)" ;;
+    *) fail "unknown suite '$1' (ml node contracts ingest decision simulator e2e calibration ingest-db)" ;;
   esac
 }
 
 cmd_test() {
   local suites=("$@")
-  [ ${#suites[@]} -eq 0 ] && suites=(ml node contracts ingest decision simulator e2e)
+  [ ${#suites[@]} -eq 0 ] && suites=(ml node contracts ingest decision simulator e2e calibration)
   local failed=()
   for s in "${suites[@]}"; do
     run_suite "$s" || failed+=("$s")

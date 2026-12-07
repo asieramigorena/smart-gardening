@@ -77,6 +77,18 @@ class ReadingMessageTest(unittest.TestCase):
         self.assertEqual(body["soil_moisture"], 0.1)  # 25 % of 0.4 m3
         contract.encode(body, VALIDATOR)
 
+    def test_theta_points_give_theta_as_the_ml_calibration_does(self):
+        # same map as ML/config/devices.toml: raw 0 -> 0.05, raw 100 -> 0.25, extrapolated beyond
+        vwc = contract.volumetric_water_content
+        self.assertAlmostEqual(vwc(50, 0, 100, 0.05, 0.25), 0.15)
+        self.assertAlmostEqual(vwc(150, 0, 100, 0.05, 0.25), 0.35)
+        self.assertEqual(vwc(4095, 0, 100, 0.05, 0.25), 1.0)
+        body = contract.build_reading(
+            "pi-01", "bed-1", TAKEN_AT, {"soil_moisture_raw": 50},
+            soil_raw_dry=0, soil_raw_wet=100, soil_bed_volume_m3=0.4, soil_theta_dry=0.05, soil_theta_wet=0.25,
+        )
+        self.assertEqual(body["soil_moisture"], 0.06)  # 0.15 x 0.4 m3
+
     def test_a_large_terrain_can_hold_more_than_100_m3(self):
         body = contract.build_reading(
             "pi-01", "bed-1", TAKEN_AT, {"soil_moisture_raw": 2000},
