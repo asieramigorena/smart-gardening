@@ -295,7 +295,7 @@ never-executed commands, and readings in the `e2e-test` zone, which must not app
 
 - **`e2e-test` zone**: excluded from the `zone` and `device` variables and, explicitly, from
   every panel query (`zone_id <> 'e2e-test'`), as required by `DB/README.md`.
-- **Soil moisture**: two panels, `soil_moisture` (%, 0-100, calibrated sensors only) and
+- **Soil moisture**: two panels, `soil_moisture` (water in the whole bed, m³) and
   `soil_moisture_raw` (ADC, 0-4095).
 - **Daily irrigation** counts only `irrigation_finished` events (minutes from their
   `duration_s`, liters from the `water_l` of the decision with the same `command_id`), filtered

@@ -41,7 +41,7 @@ All timestamps are `timestamptz` and stored in UTC. Zone and device IDs follow t
 | `ts` | timestamptz | When the device took the reading |
 | `received_at` | timestamptz | When IoT Core received it |
 | `soil_moisture_raw` | integer, NULL | Raw ADC value 0-4095 (NULL if the sensor failed) |
-| `soil_moisture` | numeric, NULL | %, only from calibrated sensors |
+| `soil_moisture` | numeric, NULL | m³ of water in the whole bed (θ × bed volume) |
 | `air_temp` | numeric, NULL | °C |
 | `air_humidity` | numeric, NULL | % |
 | `light` | numeric, NULL | % of the sensor range |

@@ -21,7 +21,7 @@ SELECT
   t,
   t + interval '2 seconds',
   round(1800 + 400 * sin(extract(epoch FROM t) / 14400.0))::int,
-  round((45 + 15 * sin(extract(epoch FROM t) / 14400.0))::numeric, 1),
+  round((0.96 * (0.45 + 0.15 * sin(extract(epoch FROM t) / 14400.0)))::numeric, 3),
   round((21 + 5 * sin(extract(epoch FROM t) / 13750.0))::numeric, 1),
   round((60 - 10 * sin(extract(epoch FROM t) / 13750.0))::numeric, 1),
   round(greatest(0, 80 * sin(extract(epoch FROM t) / 13750.0))::numeric, 1),
