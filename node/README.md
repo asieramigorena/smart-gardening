@@ -77,7 +77,7 @@ Set `SMART_GARDENING_CONFIG_DIR` (default `/etc/smart-gardening`) to load config
 Until the sensor is calibrated, `soil_moisture` uses the default values (see below). The
 calibration is two points, each a raw ADC reading and the θ (m³/m³) of the soil it was taken in,
 and the **same four numbers** go in `node.env` and in the device's entry of
-`ML/config/devices.toml`, so the node and the decision API agree:
+`devices.toml`, so the node and the decision API agree:
 
 1. Fill a pot with soil from the bed, air-dried. Push the probe in to the same depth as in the
    bed and read the raw value (a few times, take the median):
@@ -87,14 +87,15 @@ and the **same four numbers** go in `node.env` and in the device's entry of
    ```
 
    That is `SOIL_RAW_DRY` / `raw_dry`; `SOIL_THETA_DRY` / `theta_dry` is about 0.05 for loam
-   (or measure it by weight, see `ML/config/devices.toml`).
+   (or measure it by weight, see `devices.toml`).
 
 2. Soak the same pot, let the free water drain for about 30 minutes and read again: that is
    `SOIL_RAW_WET` / `raw_wet`, and `SOIL_THETA_WET` / `theta_wet` is about field capacity
    (0.25 for loam).
 
-3. Write the four values to `/etc/smart-gardening/node.env` and to `ML/config/devices.toml`
-   (drop `provisional = true`), restart the node service and redeploy the decision API:
+3. Write the four values to `/etc/smart-gardening/node.env` and to `devices.toml`
+   (drop `provisional = true`) and restart the node service. On the server, `deploy.sh dev`
+   pulls `devices.toml` and the decision API reloads it on its own (no rebuild):
 
    ```bash
    sudo systemctl restart smart-gardening-node
@@ -119,7 +120,7 @@ soil_moisture (m3) = θ x SOIL_BED_LENGTH_M x SOIL_BED_WIDTH_M x SOIL_BED_DEPTH_
 
 With the default θ points (0 and 1) θ is the relative position between the dry and wet
 readings. **Set the four calibration values to the same numbers as the device's entry in
-`ML/config/devices.toml`** (`raw_dry`, `raw_wet`, `theta_dry`, `theta_wet`): the decision API
+`devices.toml`** (`raw_dry`, `raw_wet`, `theta_dry`, `theta_wet`): the decision API
 converts `soil_moisture_raw` with those, and the node's `soil_moisture` then means the same
 thing. `tools/calibration/run.sh` checks that both agree (see `tools/calibration/README.md`).
 
@@ -130,7 +131,7 @@ them when it is run again. Unset values take these defaults, and the service log
 |---|---|---|
 | `SOIL_RAW_DRY` | `0` | bottom of the ADC range |
 | `SOIL_RAW_WET` | `4095` | top of the ADC range |
-| `SOIL_BED_LENGTH_M` | `2.4` | planned tomato bed in `ML/config/garden.toml` (2.4 m2) |
+| `SOIL_BED_LENGTH_M` | `2.4` | planned tomato bed in `garden.toml` (2.4 m2) |
 | `SOIL_BED_WIDTH_M` | `1.0` | idem |
 | `SOIL_BED_DEPTH_M` | `0.4` | idem |
 

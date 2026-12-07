@@ -32,8 +32,11 @@ only outbound HTTPS to Open-Meteo.
 
 ### Decision API
 
-The zone and probe settings (`ML/config/garden.toml`, `ML/config/devices.toml`) are copied into the
-image, so a change there needs a redeploy. To check it from a laptop, open a tunnel to port 8080
+The zone, soil and probe settings (`garden.toml`, `devices.toml`) are not in
+the image. Compose mounts `ML/config` read-only, and the API reloads a file when its content changes,
+so `deploy.sh dev` (which pulls the repository) is enough: no image rebuild, no restart. A broken
+edit is logged and the previous version is kept
+([details](../../ML/src/service/README.md#site-configuration-mounted-reloaded-on-change-no-rebuild-no-restart)). To check it from a laptop, open a tunnel to port 8080
 and call it:
 
 ```sh

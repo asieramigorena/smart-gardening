@@ -131,8 +131,12 @@ services:
   # The irrigation model over HTTP (ML/src/service, contract: docs/contracts/decision_api.openapi.yaml).
   # Stateless: needs no database or AWS access, only outbound HTTPS to Open-Meteo for the weather.
   # Other containers call http://decision-api:8080/v1/decisions; the loopback port is for an SSM
-  # tunnel from a laptop (curl localhost:8080/healthz). Zone and probe settings are baked into the
-  # image from ML/config (garden.toml, devices.toml): edit them and redeploy.
+  # tunnel from a laptop (curl localhost:8080/healthz). Zones, site soils and probe calibrations
+  # (garden.toml, devices.toml at the repository root) are NOT in the image: the repository root is
+  # mounted read-only and the API reloads a file when it changes, so `git pull` on the server is
+  # enough, no rebuild or restart. The folder is mounted, not the two files: a file mount would
+  # keep showing the old file once git replaces it. No secret lives in the repository on the
+  # server (they are in /opt/smart-gardening/.env), so the mount exposes none.
   decision-api:
     build:
       context: ../..
@@ -142,6 +146,8 @@ services:
     environment:
       API_PORT: "8080"
       LOG_LEVEL: ${DECISION_API_LOG_LEVEL:-INFO}
+    volumes:
+      - ../..:/config:ro
     ports:
       - "127.0.0.1:8080:8080"
     networks: [backend]

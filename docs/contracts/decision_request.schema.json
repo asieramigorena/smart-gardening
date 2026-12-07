@@ -12,7 +12,7 @@
       "const": 1
     },
     "zone": {
-      "description": "Zone to decide for; must be configured on the server (ML/config/garden.toml).",
+      "description": "Zone to decide for; must be configured on the server (garden.toml).",
       "$ref": "readings.schema.json#/$defs/zone"
     },
     "device_id": {

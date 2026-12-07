@@ -17,6 +17,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from core import Environment, Metadata
+from garden import GardenError
 
 from .contract import ContractError
 from .decisions import DecisionService
@@ -128,7 +129,12 @@ def main() -> None:
     logging.basicConfig(level=Environment.get("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     host = Environment.get("API_HOST", meta["host"])
     port = int(Environment.get("API_PORT", str(meta["port"])))
-    server = DecisionServer(host, port)
+    # without its configuration the API cannot answer anything: say why in one line and stop
+    try:
+        server = DecisionServer(host, port)
+    except (OSError, GardenError) as exc:
+        logging.getLogger("decision-api").error("cannot start: %s", exc)
+        raise SystemExit(78) from None
 
     # docker stop sends SIGTERM: finish the requests in flight, then leave
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())

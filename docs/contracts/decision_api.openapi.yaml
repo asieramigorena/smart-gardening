@@ -10,8 +10,8 @@ info:
     **Stateless.** The API keeps no memory between calls: every request carries the node's recent
     history (readings and valve openings), and the same request gives the same decision as long as the
     weather forecast it fetches has not changed. Retrying is always safe and any instance can answer.
-    The server looks up the zone (soil, crop, valve: `ML/config/garden.toml`), the probe calibration
-    (raw ADC count → volumetric θ: `ML/config/devices.toml`) and the live weather (Open-Meteo, cached
+    The server looks up the zone (soil, crop, valve: `garden.toml`), the probe calibration
+    (raw ADC count → volumetric θ: `devices.toml`) and the live weather (Open-Meteo, cached
     for an hour).
 
     **Who calls it.** The decision service, once an hour per zone. It turns each `schedule` entry
@@ -175,7 +175,7 @@ components:
             type: https://github.com/asieramigorena/smart-gardening/docs/contracts/README.md#errors
             title: Uncalibrated device
             status: 404
-            detail: "device 'pi-02' has no probe calibration in ML/config/devices.toml"
+            detail: "device 'pi-02' has no probe calibration in devices.toml"
     TooLarge:
       description: The body is over 256 KB. Send a shorter window.
       content:

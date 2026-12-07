@@ -18,7 +18,7 @@ MIN_SOIL_RAW = 0
 MAX_SOIL_RAW = 4095
 SOIL_BED_KEYS = ("SOIL_BED_LENGTH_M", "SOIL_BED_WIDTH_M", "SOIL_BED_DEPTH_M")
 # Used when node.env does not set them. They are placeholders, not measurements: the
-# full ADC range as calibration, and the planned tomato bed of ML/config/garden.toml
+# full ADC range as calibration, and the planned tomato bed of garden.toml
 # (2.4 m2, 0.4 m deep) as size.
 SOIL_DEFAULTS = {
     "SOIL_RAW_DRY": 0,

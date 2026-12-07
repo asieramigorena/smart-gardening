@@ -18,12 +18,13 @@ import pandas as pd
 
 from control import (Blackboard, BucketForecaster, ControllerSettings, Decision, IrrigationController, Observation,
                      Rule)
-from core import Metadata
+from core import Metadata, Paths
 from garden import DEFAULT_CONFIG, Garden, Zone
 
 from .contract import Contract, ContractError
 from .devices import Devices, ProbeCalibration
 from .history import NodeHistory
+from .site import Fixed, ReloadingFile
 from .weather import WeatherCache, WeatherWindow
 
 
@@ -50,29 +51,39 @@ class DecisionService:
         self.meta = Metadata.load(__file__, "service")
         self.contract = contract or Contract()
         self.weather = weather or WeatherCache()
-        self.garden = garden or Garden.load(DEFAULT_CONFIG)
-        self.devices = devices or Devices()
+        # given objects stay fixed; otherwise the files are reloaded when they change
+        self.garden_source = Fixed(garden) if garden else ReloadingFile(DEFAULT_CONFIG, Garden.load)
+        self.devices_source = Fixed(devices) if devices else ReloadingFile(Paths.DEVICES_CONFIG, Devices)
         self.settings = settings or ControllerSettings()
         self.version = f"decision-{self.meta['version']}+{self.FORECASTER}"
 
+    @property
+    def garden(self) -> Garden:
+        return self.garden_source.get()
+
+    @property
+    def devices(self) -> Devices:
+        return self.devices_source.get()
+
     def _zone_and_calibration(self, request: dict) -> tuple[Zone, ProbeCalibration]:
         """the configured zone and the device's calibration; 404 / 422 when they do not fit"""
-        calibration = self.devices.get(request["device_id"])
+        garden, devices = self.garden, self.devices
+        calibration = devices.get(request["device_id"])
 
         # the zone must be configured with a valve
-        if request["zone"] not in self.garden or self.garden[request["zone"]].irrigation is None:
+        if request["zone"] not in garden or garden[request["zone"]].irrigation is None:
             raise ContractError(HTTPStatus.NOT_FOUND, "Unknown zone", f"zone {request['zone']!r} has no irrigation configuration")
 
         if calibration is None:
             raise ContractError(HTTPStatus.NOT_FOUND, "Uncalibrated device",
-                                f"device {request['device_id']!r} has no probe calibration in ML/config/devices.toml")
+                                f"device {request['device_id']!r} has no probe calibration in devices.toml")
 
         # a device measures only the zone it is installed in
         if calibration.zone != request["zone"]:
             raise ContractError(HTTPStatus.UNPROCESSABLE_ENTITY, "Device in another zone",
                                 f"device {request['device_id']!r} belongs to zone {calibration.zone!r}")
 
-        return self.garden[request["zone"]], calibration
+        return garden[request["zone"]], calibration
 
     def _observation(self, zone: Zone, history: NodeHistory, weather: WeatherWindow | None) -> Observation:
         """what the controller knows at decide_at"""

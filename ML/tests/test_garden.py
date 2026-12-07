@@ -140,11 +140,45 @@ class ConfigTest(unittest.TestCase):
             f.write('schema_version = 1\n[zones.bad]\narea_m2 = 1\ntimezone = "UTC"\n'
                     'location = { lat = 0, lon = 0 }\nsoil = { texture = "moon_dust" }\n'
                     'planting = { plant = "tomato", sown_on = "2026-01-01" }\n'
-                    'probes = [{ depth_cm = 10, channel = "a" }]\n')
+                    'irrigation = { method = "drip", flow_l_h = 10.0 }\nprobes = [{ depth_cm = 10, channel = "a" }]\n')
         with self.assertRaises(ConfigError) as ctx:
             Garden.load(f.name)
         self.assertIn("zones.bad", str(ctx.exception))
         self.assertIn("moon_dust", str(ctx.exception))
+
+    ZONE = ('[zones.bed]\narea_m2 = 1\ntimezone = "UTC"\nlocation = { lat = 0, lon = 0 }\n'
+            'soil = { texture = "%s" }\nplanting = { plant = "tomato", sown_on = "2026-01-01" }\n'
+            'irrigation = { method = "drip", flow_l_h = 10.0 }\nprobes = [{ depth_cm = 10, channel = "a" }]\n')
+    SITE_SOIL = ('[soils.%s]\nname = "Peat mix"\ntheta_sat = 0.8\ntheta_fc = 0.55\ntheta_wp = 0.2\n'
+                 'ksat_mm_h = 30\nintake_rate_mm_h = 20\n')
+
+    def load(self, text: str) -> Garden:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "garden.toml"
+        path.write_text("schema_version = 1\n" + text)
+        return Garden.load(path)
+
+    def test_a_site_soil_is_used_by_its_zone(self):
+        garden = self.load(self.SITE_SOIL % "peat_mix" + self.ZONE % "peat_mix")
+        self.assertEqual(garden["bed"].soil.key, "peat_mix")
+        self.assertEqual(garden["bed"].soil.theta_fc, 0.55)
+        self.assertNotIn("peat_mix", SOILS)
+
+    def test_built_in_soils_still_work_beside_site_soils(self):
+        garden = self.load(self.SITE_SOIL % "peat_mix" + self.ZONE % "loam")
+        self.assertIs(garden["bed"].soil, SOILS["loam"])
+
+    def test_a_site_soil_cannot_redefine_a_built_in_one(self):
+        with self.assertRaises(ConfigError) as ctx:
+            self.load(self.SITE_SOIL % "loam" + self.ZONE % "loam")
+        self.assertIn("soils.loam", str(ctx.exception))
+
+    def test_an_invalid_site_soil_names_its_table(self):
+        bad = self.SITE_SOIL.replace("theta_fc = 0.55", "theta_fc = 0.9") % "peat_mix"  # above saturation
+        with self.assertRaises(ConfigError) as ctx:
+            self.load(bad + self.ZONE % "peat_mix")
+        self.assertIn("soils.peat_mix", str(ctx.exception))
 
 
 if __name__ == "__main__":

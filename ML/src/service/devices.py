@@ -1,6 +1,6 @@
 """
 devices.py
-The field nodes' soil-moisture probes (ML/config/devices.toml): which zone each one is in and how its
+The field nodes' soil-moisture probes (devices.toml): which zone each one is in and how its
 raw ADC count becomes volumetric θ.
 
 Written by Diego Revilla on 04-12-2026

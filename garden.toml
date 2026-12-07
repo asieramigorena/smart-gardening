@@ -70,7 +70,7 @@ probes = [
 ]
 
 # ----------------------------------------------------------------------------
-# The bed the deployed node (pi-01, ML/config/devices.toml) monitors: the zone "bed-1" of the
+# The bed the deployed node (pi-01, devices.toml) monitors: the zone "bed-1" of the
 # database. ASSUMED values, copied from the lettuce bed above: edit them to the real bed (area,
 # soil, crop and sowing date, emitters) before trusting a dose.
 [zones.bed-1]

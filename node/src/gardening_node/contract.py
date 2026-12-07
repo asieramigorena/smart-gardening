@@ -68,7 +68,7 @@ def parse_utc(value):
 # is the volumetric water content (theta = water volume / soil volume,
 # https://es.wikipedia.org/wiki/Contenido_de_agua) only if the wet point means a content of 1.0.
 # With theta measured in the bed's soil (SOIL_THETA_DRY / SOIL_THETA_WET, see node/README.md) it
-# is theta, and it matches the decision API's calibration (ML/config/devices.toml) when both use
+# is theta, and it matches the decision API's calibration (devices.toml) when both use
 # the same four numbers.
 def volumetric_water_content(raw, dry, wet, theta_dry=0.0, theta_wet=1.0):
     """Raw ADC value as theta through the two calibration points (either polarity), clamped to 0-1."""

@@ -3,7 +3,7 @@ garden
 Domain model of the irrigated garden: soils, plants, plantings and zones.
 
     from garden import Garden
-    garden = Garden.load()               # ML/config/garden.toml
+    garden = Garden.load()               # garden.toml
     zone = garden["bilbao_tomatoes"]
     zone.deficit_mm(theta=0.18, root_depth_m=zone.root_depth_m(index))
 

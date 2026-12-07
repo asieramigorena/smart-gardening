@@ -1,6 +1,6 @@
 """
 config.py
-Loads ML/config/garden.toml into zones, and where each zone's hourly data lives.
+Loads garden.toml into zones, and where each zone's hourly data lives.
 
 Written by Diego Revilla on 12-11-2026
 Copyright University of Deusto
@@ -19,6 +19,7 @@ from typing import Any
 from core import Paths
 
 from .catalogue import PLANTS, SOILS
+from .soil import Soil
 from .errors import ConfigError, GardenError
 from .plant import Planting
 from .zone import GeoPoint, IrrigationMethod, IrrigationSystem, ProbeArray, SoilProbe, Zone, ZoneRole
@@ -111,6 +112,7 @@ class ConfigReader:
         SCHEMA_VERSION = "schema_version"
         DEFAULTS = "defaults"
         ZONES = "zones"
+        SOILS = "soils"
         DATA = "data"
         NAME = "name"
         ROLE = "role"
@@ -140,8 +142,11 @@ class ConfigReader:
         CALIBRATE_SOIL = "calibrate_soil"
         IRRIGATION_LOG = "irrigation_log"
 
+    SITE_SOURCE = "site soil"
+
     def __init__(self, path: Path):
         self.path = path
+        self.site_soils: dict[str, Soil] = {}
 
     def fail(self, where: str, message: str) -> ConfigError:
         return ConfigError(str(self.path), f"{where}: {message}")
@@ -162,6 +167,7 @@ class ConfigReader:
 
         defaults = doc.get(k.DEFAULTS, {})
         zones, bindings = {}, {}
+        self.site_soils = self._site_soils(doc.get(k.SOILS, {}))
 
         # every zone inherits the defaults
         for key, spec in doc.get(k.ZONES, {}).items():
@@ -182,6 +188,28 @@ class ConfigReader:
             raise self.fail(k.ZONES, "no zones defined")
 
         return Garden(zones, bindings, self.path)
+
+    def _site_soils(self, table: dict) -> dict[str, Soil]:
+        """soil types defined in this file ([soils.<key>]), beside the built-in catalogue"""
+        soils = {}
+
+        # each one validated like a catalogue soil; a built-in key cannot be redefined
+        for key, spec in table.items():
+            where = f"{self.Keys.SOILS}.{key}"
+
+            if key in SOILS:
+                raise self.fail(where, f"{key!r} is a built-in soil; give the site soil another key")
+
+            try:
+                soils[key] = Soil(key=key, **{"source": self.SITE_SOURCE, **spec})
+            except (GardenError, TypeError, ValueError) as exc:
+                raise self.fail(where, str(exc)) from exc
+
+        return soils
+
+    def _soil(self, key: str) -> Soil:
+        """a site soil of this file, or one of the built-in catalogue"""
+        return self.site_soils[key] if key in self.site_soils else SOILS[key]
 
     @staticmethod
     def _require(spec: Mapping[str, Any], name: str, where: str):
@@ -219,7 +247,7 @@ class ConfigReader:
                     area_m2=float(req(spec, k.AREA, "zone")),
                     location=GeoPoint(latitude=float(req(loc, k.LAT, k.LOCATION)),
                                       longitude=float(req(loc, k.LON, k.LOCATION))),
-                    timezone=req(spec, k.TIMEZONE, "zone"), soil=SOILS[req(soil_spec, k.TEXTURE, k.SOIL)],
+                    timezone=req(spec, k.TIMEZONE, "zone"), soil=self._soil(req(soil_spec, k.TEXTURE, k.SOIL)),
                     planting=planting, probes=probes, irrigation=irrigation,
                     soil_depth_m=soil_spec.get(k.SOIL_DEPTH), notes=spec.get(k.NOTES, ""))
 

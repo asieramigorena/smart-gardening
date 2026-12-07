@@ -113,3 +113,6 @@ services:
       API_PORT: "8080"
     ports:
       - "127.0.0.1:18080:8080"
+    # the site configuration, outside the image as on the server; ML_SITE_CONFIG overrides it
+    volumes:
+      - ${ML_SITE_CONFIG:-../../..}:/config:ro

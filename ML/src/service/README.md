@@ -100,12 +100,46 @@ migrating.
 
 ## Configuration
 
+### Site configuration: mounted, reloaded on change (no rebuild, no restart)
+
+| File | What it sets |
+|---|---|
+| [`garden.toml`](../../../garden.toml) | Each zone: location (for the weather), soil, crop and sowing date, area, valve flow; and site soil types (`[soils.<key>]`) |
+| [`devices.toml`](../../../devices.toml) | Each node: the zone it is installed in, and its probe calibration (raw ADC → volumetric θ) |
+
+These two files are **not in the image**. The container reads them from `/config`
+(`ML_SITE_CONFIG_DIR`), where compose mounts the repository root read-only (both files sit at the
+root). The folder is mounted, not the two files, because a file mount keeps showing the old file
+once `git pull` replaces it. Before each request the API checks whether a file's content changed
+(hash) and reloads it, so a merged change is live as soon as the server pulls it (`deploy.sh dev`).
+The API needs no rebuild and no restart.
+
+- **A broken edit** (bad TOML, θ_FC above θ_sat, an unknown soil…) is logged as
+  `ERROR decision-api.site: … changed but is invalid, keeping the previous version`. The API keeps
+  answering with the last good version until the file is fixed.
+- **Without the mount** the API refuses to start: `cannot start: /config/garden.toml not found`.
+- **A new soil type** needs no code change. Define it in `garden.toml` and point a zone at it:
+
+  ```toml
+  [soils.bed2_silt_mix]           # a key of its own: the built-in keys (loam, clay…) cannot be redefined
+  name = "Bed 2 silty mix"
+  theta_sat = 0.42                # m³/m³, 0 < theta_wp < theta_fc < theta_sat < 1
+  theta_fc = 0.24
+  theta_wp = 0.14
+  ksat_mm_h = 8.0
+  intake_rate_mm_h = 10.0
+
+  [zones.bed-2]
+  soil = { texture = "bed2_silt_mix" }
+  # …
+  ```
+
+Run the image by hand, from the repository root, with `docker run -v "$PWD:/config:ro" -p 8080:8080 smart-gardening/decision-api`.
+
 ### Baked into the image (changing them needs a redeploy)
 
 | File | What it sets |
 |---|---|
-| [`ML/config/garden.toml`](../../config/garden.toml) | Each zone: location (for the weather), soil, crop and sowing date, area, valve flow |
-| [`ML/config/devices.toml`](../../config/devices.toml) | Each node: the zone it is installed in, and its probe calibration (raw ADC → volumetric θ) |
 | [`ML/config/config.toml`](../../config/config.toml) | Open-Meteo URLs |
 | [`metadata/service.json`](metadata/service.json) | Port, routes, limits (72 h window, 256 KB body), staleness thresholds, weather cache, reason and warning texts |
 
@@ -344,12 +378,13 @@ uvx --from openapi-spec-validator openapi-spec-validator docs/contracts/decision
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Container `unhealthy` or restarting | Startup failed: usually a broken `garden.toml` / `devices.toml` | `dc logs decision-api`; fix the file and redeploy |
+| Container `unhealthy` or restarting | Startup failed: `/config` not mounted, or `garden.toml` / `devices.toml` broken at start | `dc logs decision-api`; fix the file or the mount and `dc up -d decision-api` |
+| A change to `garden.toml` / `devices.toml` has no effect | The edit is invalid, so the previous version is kept | `dc logs decision-api \| grep decision-api.site`; fix the file (no restart needed) |
 | `Exited (137)` | Out of memory (limit 192 MB) | Check `docker stats`; raise `memory` in `docker-compose.yml` |
 | Every decision warns `forecast_unavailable` | No outbound HTTPS from the instance, or Open-Meteo is down | `dc exec decision-api python -c "import urllib.request; urllib.request.urlopen('https://api.open-meteo.com')"` |
 | Every decision is `sensor fault` | The probe sends `null`, a constant value, or readings over 2 h old | Check the node; look at `diagnostics` and the `probe_fault` warning's flags |
 | Doses look too large or too small | The calibration or the zone settings are wrong | Calibrate the probe; check `area_m2` and the valve flow in `garden.toml` |
-| `404` for a zone that exists | The image was built before the zone was added | Redeploy |
+| `404` for a zone that exists | The server has not pulled the change yet, or the edit is invalid (see above) | `deploy.sh dev`; check the log |
 | `422` "Device in another zone" | The caller sent the wrong `zone` for the node | Send the zone from `devices.toml` |
 
 The container logs one line per decision:

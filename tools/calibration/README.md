@@ -10,7 +10,14 @@ with what the model used.
 tools/calibration/run.sh <user>@<node-host>                     # the scenario; asks the SSH password once
 tools/calibration/run.sh <user>@<node-host> --plan staircase    # the raw-count sweep
 tools/calibration/run.sh <user>@<node-host> --keep              # leave the stack up afterwards
+tools/calibration/run.sh <user>@<node-host> --reuse --device pi-02 --zone bed-2   # as another node, on the running stack
+ML_SITE_CONFIG=<folder> tools/calibration/run.sh <user>@<node-host>            # the API on another garden.toml/devices.toml
 ```
+
+The decision API reads `garden.toml` and `devices.toml` from a mounted folder (`ML/config` by
+default), as on the server. Edits to them are picked up while the stack runs: add a zone, soil or
+device and send with `--reuse`, without rebuilding anything. A device sent with `--device` must
+also exist in the database (`DB/migrations`).
 
 Each run leaves in `runs/` (git-ignored) the manifest (`<run>.json`, everything the node sent),
 one row per decision (`<run>.csv`) and the chart (`<run>.png`): soil moisture (scripted, ML,
@@ -45,7 +52,7 @@ gardening_node.synthetic ── ssh -R 11883 ──▶ mosquitto ─▶ iot-rule
 ## The scenario (default)
 
 120 hours, readings every 15 minutes, written in θ and encoded to raw counts with the ML's own
-calibration of the device (`ML/config/devices.toml`, passed by `run.sh`). The first 48 h are
+calibration of the device (`devices.toml`, passed by `run.sh`). The first 48 h are
 history; the API is asked at every hour of the last 72 h, so each request has a full window and
 the live forecast covers it. The series ends at the **laptop's** clock, so a wrong node clock
 cannot push it out of the forecast. Valve openings are sent as `irrigation_started` /
@@ -76,7 +83,7 @@ level is the model's newest hour:
 
 | Field | Sweep | Reaches the model? |
 |---|---|---|
-| `soil_moisture_raw` | 4095 → 0 (the soil dries; rising θ without water is flagged as a faulty probe) | yes, as θ through `ML/config/devices.toml` |
+| `soil_moisture_raw` | 4095 → 0 (the soil dries; rising θ without water is flagged as a faulty probe) | yes, as θ through `devices.toml` |
 | `air_temp` | −5 → 35 °C | yes, unchanged (frost guard) |
 | `air_humidity` | 20 → 90 % | stored, ignored by the model |
 | `light` | 0 → 100 % | stored, ignored by the model |

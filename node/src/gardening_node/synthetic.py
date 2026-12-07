@@ -73,7 +73,7 @@ class Phase:
     expect: tuple = ()
 
 
-# The bed-1 soil is loam (ML/config/garden.toml): θ_WP 0.12, emergency at θ ≤ 0.16, θ_FC 0.25.
+# The bed-1 soil is loam (garden.toml): θ_WP 0.12, emergency at θ ≤ 0.16, θ_FC 0.25.
 # The first 48 h are history only; the ML is asked every hour of the last 72 h, so each request
 # has a full window and the live weather forecast (Open-Meteo keeps the past 3 days) covers it.
 SCENARIO = (
@@ -163,7 +163,7 @@ class SyntheticPlan:
 
 
 class MlCalibration:
-    """The ML's two-point map of this device (ML/config/devices.toml), used backwards: θ → raw."""
+    """The ML's two-point map of this device (devices.toml), used backwards: θ → raw."""
 
     def __init__(self, raw_dry, raw_wet, theta_dry, theta_wet):
         self.raw_dry, self.raw_wet, self.theta_dry, self.theta_wet = raw_dry, raw_wet, theta_dry, theta_wet

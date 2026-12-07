@@ -313,8 +313,8 @@ the decision API, so it takes four steps with different owners. The second node 
 |---|---|---|---|
 | 1 | Migration | Andrei | A dbmate migration that creates the zone and registers the device in it, like [`20261205180000_add_bed2_pi02.sql`](../DB/migrations/20261205180000_add_bed2_pi02.sql) (see [Adding a zone](../DB/README.md#adding-a-zone)). Merge it and deploy (`deploy.sh dev`): the `migrate` service applies it |
 | 2 | Terraform devices | Andrei / Asier | Append the device to the default of `var.devices` in [`main/variables.tf`](main/variables.tf), then plan and apply from `infra/main` ([Main](#2-main)). The plan must only **add** the device's 6 resources (thing, certificate, the certificate's attachments to the thing and to the policy, and the 2 SSM parameters with the certificate and the key) and change no other resource |
-| 3 | `provision.sh` + calibration | Asier | `node/provision.sh <ssh-host> <device> <zone>` and `./setup.sh` on the Pi ([`node/README.md`](../node/README.md#installation-and-provisioning)); then calibrate the probe (`SOIL_RAW_DRY` / `SOIL_RAW_WET` in `node.env`, and the two points in the bed's soil that `devices.toml` needs) |
-| 4 | `garden.toml` / `devices.toml` + redeploy `decision-api` | Diego | A `[zones.<zone>]` table in [`ML/config/garden.toml`](../ML/config/garden.toml) and a `[devices.<device>]` table (zone + calibration) in [`ML/config/devices.toml`](../ML/config/devices.toml). Both files are baked into the `decision-api` image: merge and redeploy (`deploy.sh dev`) |
+| 3 | `provision.sh` + calibration | Asier | `node/provision.sh <ssh-host> <device> <zone>` and `./setup.sh` on the Pi ([`node/README.md`](../node/README.md#installation-and-provisioning)); then calibrate the probe ([Probe calibration](#probe-calibration-steps-3-and-4)) |
+| 4 | `garden.toml` / `devices.toml` | Diego | Register the zone (and its soil, if it is not built in) in [`garden.toml`](../garden.toml) and the device with its calibration in [`devices.toml`](../devices.toml), both at the repository root, then merge and `deploy.sh dev`. No image rebuild and no restart: see [Step 4: the decision API](#step-4-the-decision-api) |
 
 Rules:
 
@@ -337,6 +337,197 @@ Rules:
 - Check it with the end-to-end check: step b lists every registered device and fails naming the
   new one until it sends (`no readings yet`); `--command --device <device> --zone <zone>` tests its
   valve.
+
+### Checklist
+
+Copy it into the pull request of the new node. `<device>` is the Pi's name (`THING_NAME`, e.g.
+`pi-03`) and `<zone>` its bed (`ZONE`, e.g. `bed-3`); both must be spelled the same everywhere.
+
+- [ ] Migration that creates `<zone>` and registers `<device>` in it (step 1), merged and deployed
+- [ ] `<device>` in `var.devices`, Terraform applied, only 6 resources added (step 2)
+- [ ] Pi provisioned with `node/provision.sh <ssh-host> <device> <zone>` and `./setup.sh` (step 3)
+- [ ] Probe calibrated; the same four numbers in the Pi's `node.env` and in `devices.toml` (steps 3 and 4)
+- [ ] Bed size in the Pi's `node.env` (`SOIL_BED_LENGTH_M` / `WIDTH_M` / `DEPTH_M`)
+- [ ] `[zones.<zone>]` in `garden.toml`, plus `[soils.<key>]` if the soil is not built in (step 4)
+- [ ] `[devices.<device>]` in `devices.toml` (step 4)
+- [ ] `./dev.sh test ml` passes ([Check before merging](#check-before-merging))
+- [ ] `tools/calibration/run.sh … --device <device> --zone <zone>` passes ([Check before merging](#check-before-merging))
+- [ ] Merged, `deploy.sh dev` run, `reloaded` in the decision API log ([Deploy and verify](#deploy-and-verify))
+- [ ] `tools/e2e_check` passes for the new device; only then start `decision` for it
+
+### Step 4: the decision API
+
+The decision API needs to know, for every device that asks it for a decision, **which zone it is
+in** (location for the weather, soil, crop, bed area, valve flow) and **how to turn its raw probe
+count into soil moisture**. That is two files at the **repository root**, both plain TOML:
+
+| File | Add | Why the API needs it |
+|---|---|---|
+| [`garden.toml`](../garden.toml) | `[zones.<zone>]`, and `[soils.<key>]` for a soil that is not built in | Thresholds (wilting point, field capacity), weather location, dose in litres |
+| [`devices.toml`](../devices.toml) | `[devices.<device>]` | The device's zone and its probe calibration (raw ADC → θ) |
+
+These files are **not inside the decision API image**. On the server, compose mounts the
+repository root into the container (`/config`, read-only), and the API checks the
+files' content before every request and reloads them when they change. So:
+
+- adding or editing a zone, soil or device **never needs an image rebuild or a container restart**;
+  merging and running `deploy.sh dev` (which pulls the repository) is all it takes;
+- a **broken edit cannot take the API down**: it logs an error and keeps answering with the last good
+  version until the file is fixed (see [Troubleshooting a new node](#troubleshooting-a-new-node)).
+
+#### The zone (`garden.toml`)
+
+Append a table named after the zone, exactly as in the database migration and in the Pi's `ZONE`:
+
+```toml
+[zones.bed-3]
+name = "Bed 3 (pi-03)"                         # free text, shown in the dashboards
+role = "deployment"                            # always "deployment" for a bed with a node and a valve
+area_m2 = 1.2                                  # irrigated area: litres = mm × area
+location = { lat = 43.263, lon = -2.935 }      # for the weather forecast (Open-Meteo)
+soil = { texture = "loam" }                    # a built-in soil, or the key of a [soils.<key>] table
+planting = { plant = "lettuce", sown_on = "2026-09-15" }
+irrigation = { method = "drip", flow_l_h = 24.0 }   # the valve: total flow of the emitters when open
+probes = [
+    { depth_cm = 10, channel = "theta" },      # one capacitive probe at 10 cm
+]
+```
+
+| Field | Required | Values |
+|---|---|---|
+| `name` | no | Free text (default: the key) |
+| `role` | yes | `deployment` (a bed with a node). `training` is only for the model's reference sites |
+| `area_m2` | yes | m², > 0 |
+| `location` | yes | `{ lat, lon }` in degrees; a few decimals are enough |
+| `timezone` | no | Defaults to `[defaults]` (`Europe/Madrid`) |
+| `soil.texture` | yes | A built-in soil key (below) or a site soil defined in the same file |
+| `soil.depth_m` | no | Depth roots can reach, e.g. a raised bed's fill depth |
+| `planting.plant` | yes | `tomato`, `lettuce`, `pepper`, `green_bean`, `zucchini`, `carrot`, `potato`, `strawberry`, `turfgrass_cool` |
+| `planting.sown_on` | yes* | `YYYY-MM-DD`: the crop stage (and its water use) follows from it |
+| `irrigation.method` | yes | `drip`, `micro_sprinkler`, `sprinkler`, `soaker_hose` |
+| `irrigation.flow_l_h` | yes | L/h with the valve open; measure it (bucket and stopwatch) |
+| `probes` | yes | At least one `{ depth_cm, channel }`; `channel = "theta"` for a node's probe |
+
+#### The soil
+
+Pick the built-in soil closest to the bed's (θ in m³ of water per m³ of soil):
+
+| `texture` | Wilting point θ_WP | Field capacity θ_FC | Saturation θ_sat |
+|---|---|---|---|
+| `sand` | 0.045 | 0.12 | 0.437 |
+| `loamy_sand` | 0.065 | 0.15 | 0.437 |
+| `sandy_loam` | 0.11 | 0.23 | 0.453 |
+| `loam` | 0.12 | 0.25 | 0.463 |
+| `silt_loam` | 0.15 | 0.29 | 0.501 |
+| `silty_clay_loam` | 0.205 | 0.335 | 0.471 |
+| `silty_clay` | 0.23 | 0.36 | 0.479 |
+| `clay` | 0.22 | 0.36 | 0.475 |
+| `raised_bed_mix` | 0.12 | 0.35 | 0.60 |
+
+If none fits (a measured soil, a commercial substrate), define it in `garden.toml`, next to the
+zone, and point the zone at it. It is checked like a built-in one when the file loads:
+
+```toml
+[soils.bed3_peat_mix]          # a new key: built-in keys (loam, clay…) cannot be redefined
+name = "Bed 3 peat mix"
+theta_sat = 0.80               # m³/m³; must hold 0 < theta_wp < theta_fc < theta_sat < 1
+theta_fc = 0.55
+theta_wp = 0.20
+ksat_mm_h = 30.0               # saturated conductivity, mm/h, > 0
+intake_rate_mm_h = 20.0        # how fast the surface takes water, mm/h, > 0 (doses are paced by it)
+source = "lab report 2026-12"  # optional: where the numbers come from
+
+[zones.bed-3]
+soil = { texture = "bed3_peat_mix" }
+# … the rest of the zone
+```
+
+The ML decides from these three thresholds: it refills between θ_WP and θ_FC, calls an emergency
+just above θ_WP, and treats anything above θ_FC as wet. Wrong soil numbers mean wrong doses.
+
+#### The device (`devices.toml`)
+
+```toml
+[devices.pi-03]
+zone = "bed-3"        # must match garden.toml, the migration and the Pi's ZONE
+raw_dry = 0           # raw ADC count (0–4095) at the dry calibration point
+raw_wet = 2030        # raw ADC count at the wet calibration point
+theta_dry = 0.0       # θ (m³/m³) at raw_dry
+theta_wet = 1.0       # θ (m³/m³) at raw_wet
+provisional = true    # informational: remove it once calibrated in the bed's soil
+```
+
+The API maps raw counts to θ linearly between the two points and clips at the soil's θ_sat. A
+device asking for a zone other than its `zone` here is refused (`422`).
+
+#### Probe calibration (steps 3 and 4)
+
+The node and the API must turn the same raw count into the same θ, so **the same four numbers go
+in two places**: the Pi's `/etc/smart-gardening/node.env` (`SOIL_RAW_DRY`, `SOIL_RAW_WET`,
+`SOIL_THETA_DRY`, `SOIL_THETA_WET`) and the device's table in `devices.toml` (`raw_dry`,
+`raw_wet`, `theta_dry`, `theta_wet`). The procedure (dry soil, soaked and drained soil, θ by
+weight) is in [`node/README.md`](../node/README.md#soil-moisture-calibration).
+
+Until the probe is calibrated in the bed's soil, use the provisional air/water calibration that
+`pi-01` has (`0, 2030, 0.0, 1.0`; check `raw_wet` with the new probe's prongs in water) and keep
+`provisional = true`. Doses with a provisional calibration are not to be trusted: keep the
+`decision` service stopped for the device until it is calibrated.
+
+#### Check before merging
+
+1. **Both files load and every device has an irrigated zone**. The ML tests check the root
+   `garden.toml` and `devices.toml` (CI runs them on every pull request that touches either file):
+
+   ```sh
+   ./dev.sh test ml
+   ```
+
+   A failure names the table (`zones.bed-3`, `soils.bed3_peat_mix`) or the device whose zone is
+   missing.
+
+2. **The whole chain agrees on the new device**: the calibration check
+   ([`tools/calibration`](../tools/calibration/README.md)) runs the server stack on the laptop and
+   sends a 120 h synthetic scenario (dry, moist, watered, hot, frost, probe fault) from a Pi as the
+   new device. It needs the migration (step 1) in `DB/migrations` and any Pi reachable by SSH:
+
+   ```sh
+   tools/calibration/run.sh <user>@<pi-host> --device pi-03 --zone bed-3
+   ```
+
+   Every line must be `OK`. `Soil moisture agreement … calibrated` means the node and the API turn
+   raw counts into the same θ; the chart is left in `tools/calibration/runs/`.
+
+#### Deploy and verify
+
+1. Merge, then on the server `sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh dev`.
+   It pulls the repository; the decision API picks the files up on its next request. Nothing is
+   rebuilt and the container is not restarted.
+2. Confirm the API loaded them (`dc` is the compose alias of [Server](#server-dc)):
+
+   ```sh
+   dc logs decision-api | grep decision-api.site
+   # INFO decision-api.site: reloaded /config/garden.toml
+   # INFO decision-api.site: reloaded /config/devices.toml
+   ```
+
+   The reload happens on the first decision request after the pull, so the line may only appear
+   when the decision service next asks (or run the end-to-end check).
+3. Run the end-to-end check from a laptop ([`docs/runbooks/demo.md`](../docs/runbooks/demo.md)):
+   it fails naming the device until it sends; `--command --device pi-03 --zone bed-3` tests the
+   valve. Then start `decision` for the device.
+
+#### Troubleshooting a new node
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `decision API refused the request` in the `decision` log, API answers `404` | The zone or the device is not in the files the API has, or the server has not pulled them | `deploy.sh dev`; check the `decision-api.site` log lines |
+| API log: `… changed but is invalid, keeping the previous version: …` | A typo or invalid value; the message names the table (e.g. `soils.bed3_peat_mix`, `zones.bed-3`) | Fix the file and deploy again; the API keeps the previous version meanwhile |
+| API answers `422` "Device in another zone" | The Pi's `ZONE` differs from `zone` in `devices.toml` | Make them equal (moving a Pi also needs a migration, see the rules above) |
+| `422` for a zone | The zone has no `irrigation` table | Add the valve (`irrigation = { method, flow_l_h }`) |
+| Error `soils.<key>: … is a built-in soil` | A site soil reuses a built-in key | Give it its own key |
+| Readings go to the DLQ (`unknown_zone`) | The migration was not deployed before the Pi sent | Step 1, then resend; DLQ messages are not replayed |
+| `Soil moisture agreement` not `OK` in the calibration check | `node.env` and `devices.toml` hold different calibrations | Put the same four numbers in both |
+| Decision API container not starting: `cannot start: /config/garden.toml not found` | The repository root is not mounted | Start it with the repository's `infra/server/docker-compose.yml` |
 
 ## Decisions
 

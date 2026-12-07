@@ -78,7 +78,7 @@ class ReadingMessageTest(unittest.TestCase):
         contract.encode(body, VALIDATOR)
 
     def test_theta_points_give_theta_as_the_ml_calibration_does(self):
-        # same map as ML/config/devices.toml: raw 0 -> 0.05, raw 100 -> 0.25, extrapolated beyond
+        # same map as devices.toml: raw 0 -> 0.05, raw 100 -> 0.25, extrapolated beyond
         vwc = contract.volumetric_water_content
         self.assertAlmostEqual(vwc(50, 0, 100, 0.05, 0.25), 0.15)
         self.assertAlmostEqual(vwc(150, 0, 100, 0.05, 0.25), 0.35)

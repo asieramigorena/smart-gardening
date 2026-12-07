@@ -12,6 +12,8 @@ Copyright University of Deusto
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -26,8 +28,10 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from garden import Garden  # noqa: E402
 from service import Contract, ContractError, DecisionServer, DecisionService, Devices, WeatherCache  # noqa: E402
 from service import api  # noqa: E402
+from service.site import ReloadingFile  # noqa: E402
 
 NOW = pd.Timestamp("2026-12-04T12:00:00Z")
 CALIBRATION = """schema_version = 1
@@ -92,6 +96,74 @@ class ServiceBase(unittest.TestCase):
 
     def make(self, source: FakeWeather) -> DecisionService:
         return DecisionService(weather=WeatherCache(source), devices=self.devices)
+
+
+class SiteConfigTest(unittest.TestCase):
+    """garden.toml and devices.toml live outside the image and are reloaded when they change."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "devices.toml"
+        self.path.write_text(CALIBRATION)
+
+    def rewrite(self, text: str) -> None:
+        stamp = self.path.stat().st_mtime_ns
+        self.path.write_text(text)
+        os.utime(self.path, ns=(stamp + 10**9, stamp + 10**9))  # a new modification time, even on coarse clocks
+
+    def test_a_changed_file_is_reloaded(self):
+        source = ReloadingFile(self.path, Devices)
+        self.assertIsNone(source.get().get("pi-02"))
+        self.rewrite(CALIBRATION + CALIBRATION.split("\n", 1)[1].replace("pi-01", "pi-02"))
+        self.assertIsNotNone(source.get().get("pi-02"))
+
+    def test_new_content_is_seen_even_when_the_modification_time_lags(self):
+        source = ReloadingFile(self.path, Devices)
+        st = self.path.stat()
+        self.path.write_text(CALIBRATION.replace("pi-01", "pi-02"))
+        os.utime(self.path, ns=(st.st_atime_ns, st.st_mtime_ns))  # as a shared folder may report it
+        self.assertIsNotNone(source.get().get("pi-02"))
+
+    def test_an_unchanged_file_is_not_parsed_again(self):
+        source = ReloadingFile(self.path, Devices)
+        with mock.patch.object(source, "load") as load:
+            source.get()
+        load.assert_not_called()
+
+    def test_a_broken_edit_keeps_the_last_good_version(self):
+        source = ReloadingFile(self.path, Devices)
+        with self.assertLogs("decision-api.site", "ERROR"):
+            self.rewrite("schema_version = 1\n[devices.pi-01\n")  # invalid TOML
+            self.assertIsNotNone(source.get().get("pi-01"))
+
+    def test_a_missing_file_at_start_is_an_error(self):
+        with self.assertRaises(OSError):
+            ReloadingFile(self.path.with_name("absent.toml"), Devices)
+
+    def test_the_service_sees_a_new_device_without_restarting(self):
+        garden = Path(__file__).resolve().parents[2] / "garden.toml"
+        service = DecisionService(weather=WeatherCache(FakeWeather()))
+        service.devices_source = ReloadingFile(self.path, Devices)
+        service.garden_source = ReloadingFile(garden, Garden.load)
+        with self.assertRaises(ContractError):
+            service.decide(request(68, device="pi-02"))
+        self.rewrite(CALIBRATION.replace("pi-01", "pi-02"))
+        self.assertEqual(service.decide(request(68, device="pi-02"))["device_id"], "pi-02")
+
+    def test_every_configured_device_has_an_irrigated_zone(self):
+        """the repository's garden.toml and devices.toml load and fit together (run on every edit)"""
+        garden, devices = Garden.load(), Devices()
+        for device, calibration in devices.calibrations.items():
+            with self.subTest(device=device):
+                self.assertIn(calibration.zone, garden, f"{device}'s zone is not in garden.toml")
+                self.assertIsNotNone(garden[calibration.zone].irrigation, f"{calibration.zone} has no irrigation")
+
+    def test_the_folder_comes_from_ml_site_config_dir(self):
+        code = "import sys; sys.path.insert(0, 'ML/src'); from core import Paths; print(Paths.GARDEN_CONFIG)"
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                             cwd=Path(__file__).resolve().parents[2], env={**os.environ, "ML_SITE_CONFIG_DIR": "/config"})
+        self.assertEqual(out.stdout.strip(), "/config/garden.toml")
 
 
 class DecisionTest(ServiceBase):

@@ -194,8 +194,8 @@ server looks up on its own:
 
 | From | What |
 |---|---|
-| `ML/config/garden.toml` | the zone: soil, crop and sowing date, area, valve flow |
-| `ML/config/devices.toml` | per device: the zone it is in and its probe calibration (raw ADC → volumetric θ) |
+| `garden.toml` | the zone: soil, crop and sowing date, area, valve flow |
+| `devices.toml` | per device: the zone it is in and its probe calibration (raw ADC → volumetric θ) |
 | Open-Meteo (cached) | rain, rain probability and ET₀ forecast for the zone's location; past rain |
 
 ### Request
@@ -271,7 +271,7 @@ Checked by `test_contracts.py`; the server answers 422 when a request breaks the
 1. Every `readings[].ts` and `valve_openings[].started_at` lies within the 72 h before `decide_at`
    (and not after it).
 2. No two readings have the same `ts`.
-3. `device_id` is installed in `zone` (`ML/config/devices.toml`). Checked by the server only:
+3. `device_id` is installed in `zone` (`devices.toml`). Checked by the server only:
    `test_contracts.py` cannot know the configuration.
 4. In a response, `irrigate` is true exactly when `schedule` is not empty, `valve_s` equals the sum
    of the schedule's `duration_s`, the schedule starts at or after `decided_at` and its openings do

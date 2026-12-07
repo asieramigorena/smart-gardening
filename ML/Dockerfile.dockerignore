@@ -1,8 +1,7 @@
 # The build context is the whole repository: send only what the decision API image needs.
+# garden.toml and devices.toml stay out on purpose: they are mounted at /config (see ML/Dockerfile).
 *
 !ML/requirements-api.txt
-!ML/config/garden.toml
-!ML/config/devices.toml
 !ML/config/config.toml
 !ML/src/core/
 !ML/src/connectors/

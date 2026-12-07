@@ -49,6 +49,8 @@ jobs:
             python:
               - "node/**"
               - "ML/**"
+              - "garden.toml"
+              - "devices.toml"
               - "DB/**"
               - "decision/**"
               - "tools/**"
@@ -76,9 +78,12 @@ jobs:
               - "node/**"
               - "docs/contracts/**"
               - ".github/workflows/python.yml"
-            # The controller reads its command limits from docs/contracts/commands.schema.json.
+            # The controller reads its command limits from docs/contracts/commands.schema.json; the
+            # site configuration (garden.toml, devices.toml at the root) is validated by the ML tests.
             ml:
               - "ML/**"
+              - "garden.toml"
+              - "devices.toml"
               - "docs/contracts/**"
               - ".github/workflows/python.yml"
 

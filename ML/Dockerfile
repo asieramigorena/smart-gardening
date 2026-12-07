@@ -1,5 +1,11 @@
 # Decision API (ML/src/service). Build context is the repository root, because the image needs
-# docs/contracts (the schemas and the OpenAPI document) and ML/config:
+# docs/contracts (the schemas and the OpenAPI document) and ML/config/config.toml.
+#
+# The site configuration (garden.toml: zones and site soils; devices.toml:
+# probe calibrations) is NOT in the image: mount a folder holding both at /config (read-only).
+# The API reloads them when they change, so zones, soils and devices are added without a rebuild:
+# (both at the repository root, so mount the repository):
+#   docker run -v "$PWD:/config:ro" -p 8080:8080 smart-gardening/decision-api
 #   docker build -f ML/Dockerfile -t smart-gardening/decision-api .
 # infra/server/docker-compose.yml does this for you.
 
@@ -18,14 +24,15 @@ ENV PATH=/venv/bin:$PATH \
     PYTHONPATH=/app/ML/src \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    API_PORT=8080
+    API_PORT=8080 \
+    ML_SITE_CONFIG_DIR=/config
 
 RUN useradd --system --uid 10002 --no-create-home --shell /usr/sbin/nologin decision
 
 COPY --from=build /venv /venv
 WORKDIR /app
 COPY docs/contracts/*.schema.json docs/contracts/decision_api.openapi.yaml /app/docs/contracts/
-COPY ML/config/garden.toml ML/config/devices.toml ML/config/config.toml /app/ML/config/
+COPY ML/config/config.toml /app/ML/config/
 COPY ML/src/core /app/ML/src/core
 COPY ML/src/connectors /app/ML/src/connectors
 COPY ML/src/garden /app/ML/src/garden

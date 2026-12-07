@@ -50,7 +50,7 @@ and what θ actually did next, the path through the tree, and every input.
 | Site | θ comes from | Bed |
 |---|---|---|
 | Darrington | USCRN probes after the training QC; soil limits calibrated from the record | the grassland itself, with a **hypothetical** 8 L/h drip valve (the station is unirrigated, so its summer θ often triggers the emergency rule) |
-| Bilbao | ERA5-Land model soil moisture as three pseudo-probes (no probes installed yet) | the deployment beds in `ML/config/garden.toml` |
+| Bilbao | ERA5-Land model soil moisture as three pseudo-probes (no probes installed yet) | the deployment beds in `garden.toml` |
 
 What-ifs: override θ, say when the valve last opened, or take the probes down for N hours
 (exercises the failsafe and the blind dose). Every controller setting has a slider.
