@@ -202,7 +202,11 @@
                         "properties": [
                             {
                                 "id": "unit",
-                                "value": "s"
+                                "value": "suffix: min"
+                            },
+                            {
+                                "id": "decimals",
+                                "value": 0
                             },
                             {
                                 "id": "thresholds",
@@ -214,8 +218,12 @@
                                             "value": null
                                         },
                                         {
+                                            "color": "yellow",
+                                            "value": 10
+                                        },
+                                        {
                                             "color": "red",
-                                            "value": 900
+                                            "value": 15
                                         }
                                     ]
                                 }
@@ -251,7 +259,7 @@
                     "refId": "A",
                     "format": "table",
                     "rawQuery": true,
-                    "rawSql": "SELECT d.id AS \"Device\", d.zone_id AS \"Zone\", r.ts AS \"Last reading\", EXTRACT(EPOCH FROM (now() - r.ts)) AS \"Age\" FROM devices d LEFT JOIN LATERAL (SELECT ts FROM readings WHERE device_id = d.id AND zone_id <> 'e2e-test' ORDER BY ts DESC LIMIT 1) r ON true WHERE d.zone_id IN ($zone) AND d.zone_id <> 'e2e-test' AND d.id IN ($device) ORDER BY d.id;"
+                    "rawSql": "SELECT d.id AS \"Device\", d.zone_id AS \"Zone\", r.ts AS \"Last reading\", EXTRACT(EPOCH FROM (now() - r.ts)) / 60.0 AS \"Age\" FROM devices d LEFT JOIN LATERAL (SELECT ts FROM readings WHERE device_id = d.id AND zone_id <> 'e2e-test' ORDER BY ts DESC LIMIT 1) r ON true WHERE d.zone_id IN ($zone) AND d.zone_id <> 'e2e-test' AND d.id IN ($device) ORDER BY d.id;"
                 }
             ]
         },
