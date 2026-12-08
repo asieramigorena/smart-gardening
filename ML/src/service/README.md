@@ -144,8 +144,9 @@ Run the image by hand, from the repository root, with `docker run -v "$PWD:/conf
 | [`metadata/service.json`](metadata/service.json) | Port, routes, limits (72 h window, 256 KB body), staleness thresholds, weather cache, reason and warning texts |
 
 > [!WARNING]
-> `pi-01`'s calibration in `devices.toml` is **provisional** (raw 0–100 → θ 0.05–0.25), and the
-> `bed-1` zone in `garden.toml` copies the lettuce bed's assumptions. Calibrate the probe in the
+> The calibrations of `pi-01` and `pi-02` in `devices.toml` are **provisional** (air/water:
+> raw 0–2030 → θ 0.0–1.0), and the `bed-1` and `bed-2` zones in `garden.toml` copy the lettuce
+> bed's assumptions. Calibrate the probe in the
 > bed's soil (the procedure is in the file's header) and set the real bed before trusting a dose.
 
 ### Environment variables
