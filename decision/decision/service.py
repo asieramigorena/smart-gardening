@@ -38,7 +38,8 @@ def decision_row(decision: dict[str, Any], command_id: str | None) -> dict[str, 
         "irrigate": irrigate,
         "duration_s": decision["valve_s"] if irrigate else None,
         "water_l": decision["water_l"],
-        # Grafana's water-savings panel looks for "rain" here; the API's rain holds always say it.
+        # "<rule>: <sentence>": Grafana reads the rule from the prefix (split_part(reason, ':', 1))
+        # and counts rain skips with reason LIKE 'rain expected:%', so keep the rule first.
         "reason": f"{decision['rule']}: {decision['reason']}",
         "model_version": decision["model"]["version"],
         "command_id": command_id if irrigate else None,

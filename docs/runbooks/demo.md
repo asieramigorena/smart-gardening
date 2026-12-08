@@ -28,7 +28,7 @@ alias dc='sudo docker compose --env-file /opt/smart-gardening/.env'
 | Node | Zone | Notes |
 |---|---|---|
 | `pi-01` | `bed-1` (Bed 1) | The first node |
-| `pi-02` | `bed-2` (Bed 2) | Added for the demo: migration `20261205180000_add_bed2_pi02.sql`, `var.devices`, provisioned with `node/provision.sh <ssh-host> pi-02 bed-2` (see [Adding a node](../../infra/README.md#adding-a-node)) |
+| `pi-02` | `bed-2` (Bed 2) | Added for the demo: migration `20261205180000_add_bed2_pi02.sql`, `var.devices`, provisioned with `node/provision.sh <ssh-host> pi-02 bed-2`, registered in `garden.toml` / `devices.toml` with a provisional calibration copied from `pi-01` (see [Adding a node](../../infra/README.md#adding-a-node)) |
 
 Every per-node command below has a `pi-02` / `bed-2` twin: **always pass both `--device` and
 `--zone`**, and keep them paired (`pi-02` only ever with `bed-2`). A command for the wrong zone is
@@ -299,8 +299,8 @@ dc logs --tail=100 ingest postgres    # "database unavailable", credentials, per
 dc restart ingest
 ```
 
-If it does not recover, redeploy (`sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh dev`,
-or `main` after the release). Nothing is lost: messages wait in the queue (4 days) and are stored
+If it does not recover, redeploy (`sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh main`).
+Nothing is lost: messages wait in the queue (4 days) and are stored
 when ingestion is back. Check with `e2e_check.py` step e (ingest queue going down to 0) and step c.
 
 ### Grafana does not open

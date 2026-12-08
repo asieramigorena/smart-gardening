@@ -182,7 +182,7 @@ stack (PostgreSQL, migrations, ingestion...) lives in `/opt/smart-gardening/repo
 is deployed with one script; see [`server/README.md`](server/README.md):
 
 ```sh
-sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh dev   # main only after the first release
+sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh main
 ```
 
 Type `exit` to close the session.
@@ -311,10 +311,10 @@ the decision API, so it takes four steps with different owners. The second node 
 
 | # | Step | Owner | What |
 |---|---|---|---|
-| 1 | Migration | Andrei | A dbmate migration that creates the zone and registers the device in it, like [`20261205180000_add_bed2_pi02.sql`](../DB/migrations/20261205180000_add_bed2_pi02.sql) (see [Adding a zone](../DB/README.md#adding-a-zone)). Merge it and deploy (`deploy.sh dev`): the `migrate` service applies it |
+| 1 | Migration | Andrei | A dbmate migration that creates the zone and registers the device in it, like [`20261205180000_add_bed2_pi02.sql`](../DB/migrations/20261205180000_add_bed2_pi02.sql) (see [Adding a zone](../DB/README.md#adding-a-zone)). Merge it and deploy (`deploy.sh main`): the `migrate` service applies it |
 | 2 | Terraform devices | Andrei / Asier | Append the device to the default of `var.devices` in [`main/variables.tf`](main/variables.tf), then plan and apply from `infra/main` ([Main](#2-main)). The plan must only **add** the device's 6 resources (thing, certificate, the certificate's attachments to the thing and to the policy, and the 2 SSM parameters with the certificate and the key) and change no other resource |
 | 3 | `provision.sh` + calibration | Asier | `node/provision.sh <ssh-host> <device> <zone>` and `./setup.sh` on the Pi ([`node/README.md`](../node/README.md#installation-and-provisioning)); then calibrate the probe ([Probe calibration](#probe-calibration-steps-3-and-4)) |
-| 4 | `garden.toml` / `devices.toml` | Diego | Register the zone (and its soil, if it is not built in) in [`garden.toml`](../garden.toml) and the device with its calibration in [`devices.toml`](../devices.toml), both at the repository root, then merge and `deploy.sh dev`. No image rebuild and no restart: see [Step 4: the decision API](#step-4-the-decision-api) |
+| 4 | `garden.toml` / `devices.toml` | Diego | Register the zone (and its soil, if it is not built in) in [`garden.toml`](../garden.toml) and the device with its calibration in [`devices.toml`](../devices.toml), both at the repository root, then merge and `deploy.sh main`. No image rebuild and no restart: see [Step 4: the decision API](#step-4-the-decision-api) |
 
 Rules:
 
@@ -352,7 +352,7 @@ Copy it into the pull request of the new node. `<device>` is the Pi's name (`THI
 - [ ] `[devices.<device>]` in `devices.toml` (step 4)
 - [ ] `./dev.sh test ml` passes ([Check before merging](#check-before-merging))
 - [ ] `tools/calibration/run.sh … --device <device> --zone <zone>` passes ([Check before merging](#check-before-merging))
-- [ ] Merged, `deploy.sh dev` run, `reloaded` in the decision API log ([Deploy and verify](#deploy-and-verify))
+- [ ] Merged, `deploy.sh main` run, `reloaded` in the decision API log ([Deploy and verify](#deploy-and-verify))
 - [ ] `tools/e2e_check` passes for the new device; only then start `decision` for it
 
 ### Step 4: the decision API
@@ -371,7 +371,7 @@ repository root into the container (`/config`, read-only), and the API checks th
 files' content before every request and reloads them when they change. So:
 
 - adding or editing a zone, soil or device **never needs an image rebuild or a container restart**;
-  merging and running `deploy.sh dev` (which pulls the repository) is all it takes;
+  merging and running `deploy.sh main` (which pulls the repository) is all it takes;
 - a **broken edit cannot take the API down**: it logs an error and keeps answering with the last good
   version until the file is fixed (see [Troubleshooting a new node](#troubleshooting-a-new-node)).
 
@@ -499,7 +499,7 @@ Until the probe is calibrated in the bed's soil, use the provisional air/water c
 
 #### Deploy and verify
 
-1. Merge, then on the server `sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh dev`.
+1. Merge, then on the server `sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh main`.
    It pulls the repository; the decision API picks the files up on its next request. Nothing is
    rebuilt and the container is not restarted.
 2. Confirm the API loaded them (`dc` is the compose alias of [Server](#server-dc)):
@@ -520,7 +520,7 @@ Until the probe is calibrated in the bed's soil, use the provisional air/water c
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `decision API refused the request` in the `decision` log, API answers `404` | The zone or the device is not in the files the API has, or the server has not pulled them | `deploy.sh dev`; check the `decision-api.site` log lines |
+| `decision API refused the request` in the `decision` log, API answers `404` | The zone or the device is not in the files the API has, or the server has not pulled them | `deploy.sh main`; check the `decision-api.site` log lines |
 | API log: `… changed but is invalid, keeping the previous version: …` | A typo or invalid value; the message names the table (e.g. `soils.bed3_peat_mix`, `zones.bed-3`) | Fix the file and deploy again; the API keeps the previous version meanwhile |
 | API answers `422` "Device in another zone" | The Pi's `ZONE` differs from `zone` in `devices.toml` | Make them equal (moving a Pi also needs a migration, see the rules above) |
 | `422` for a zone | The zone has no `irrigation` table | Add the valve (`irrigation = { method, flow_l_h }`) |

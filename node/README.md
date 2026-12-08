@@ -94,7 +94,7 @@ and the **same four numbers** go in `node.env` and in the device's entry of
    (0.25 for loam).
 
 3. Write the four values to `/etc/smart-gardening/node.env` and to `devices.toml`
-   (drop `provisional = true`) and restart the node service. On the server, `deploy.sh dev`
+   (drop `provisional = true`) and restart the node service. On the server, `deploy.sh main`
    pulls `devices.toml` and the decision API reloads it on its own (no rebuild):
 
    ```bash
