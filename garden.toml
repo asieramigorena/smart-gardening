@@ -85,3 +85,17 @@ probes = [
     { depth_cm = 10, channel = "theta" },
 ]
 
+# The bed the second node (pi-02, devices.toml) monitors: the zone "bed-2" of the database.
+# ASSUMED values, copied from bed-1 above: edit them to the real bed (area, soil, crop and sowing
+# date, emitters) before trusting a dose.
+[zones.bed-2]
+name = "Bed 2 (pi-02)"
+role = "deployment"
+area_m2 = 1.2
+location = { lat = 43.263, lon = -2.935 }
+soil = { texture = "loam" }
+planting = { plant = "lettuce", sown_on = "2026-09-15" }
+irrigation = { method = "micro_sprinkler", flow_l_h = 30.0 }
+probes = [
+    { depth_cm = 10, channel = "theta" },
+]

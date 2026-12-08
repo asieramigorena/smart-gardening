@@ -22,3 +22,14 @@ raw_wet = 2030
 theta_dry = 0.0
 theta_wet = 1.0
 provisional = true
+
+# PROVISIONAL: copied from pi-01 until pi-02's own probe is measured the same way (probe in air,
+# prongs in a glass of water), then calibrated in bed-2's soil as described above. pi-02's
+# node.env must carry the same four numbers (SOIL_RAW_DRY/WET, SOIL_THETA_DRY/WET).
+[devices.pi-02]
+zone = "bed-2"
+raw_dry = 0
+raw_wet = 2030
+theta_dry = 0.0
+theta_wet = 1.0
+provisional = true
