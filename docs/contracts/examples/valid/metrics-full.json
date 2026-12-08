@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "device_id": "pi-01",
+  "ts": "2026-12-08T10:15:00Z",
+  "cpu_temp": 48.3,
+  "cpu_usage": 3.2,
+  "load_1m": 0.11,
+  "mem_total_mb": 8063,
+  "mem_available_mb": 7410,
+  "disk_used_pct": 21.4,
+  "uptime_s": 86400
+}

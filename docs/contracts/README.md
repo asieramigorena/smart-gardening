@@ -24,6 +24,7 @@ The schemas use JSON Schema draft 2020-12.
 | `smart-gardening/{device_id}/readings` | device → cloud | Pi | IoT rule → SQS → ingestion | `readings` |
 | `smart-gardening/{device_id}/commands` | cloud → device | decision service | Pi | `commands` |
 | `smart-gardening/{device_id}/events` | device → cloud | Pi | IoT rule → SQS → ingestion | `events` |
+| `smart-gardening/{device_id}/metrics` | device → cloud | Pi | IoT rule → SQS → ingestion | `metrics` |
 
 - `{device_id}` is the IoT thing name of the device (e.g. `pi-01`), which is also its MQTT
   client ID. The IoT policy only lets a device use its own topics.
@@ -139,6 +140,24 @@ Normal flow: `irrigation_started` → `irrigation_finished`. A rejected command 
   "reason": "busy"
 }
 ```
+
+## metrics
+
+Health of the node itself, sent periodically when enabled (`METRICS_INTERVAL_S` on the node).
+They are not buffered while offline, so they never push readings out of the queue.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `schema_version` | `1` | yes | |
+| `device_id` | string | yes | The topic wins if they differ |
+| `ts` | UTC timestamp | yes | |
+| `cpu_temp` | number -40-150 or `null` | no | °C |
+| `cpu_usage` | number 0-100 or `null` | no | % of CPU time not idle |
+| `load_1m` | number ≥ 0 or `null` | no | 1 minute load average |
+| `mem_total_mb` | integer ≥ 0 or `null` | no | MiB |
+| `mem_available_mb` | integer ≥ 0 or `null` | no | MiB |
+| `disk_used_pct` | number 0-100 or `null` | no | Root filesystem |
+| `uptime_s` | integer ≥ 0 or `null` | no | Since boot |
 
 ## Rules
 
