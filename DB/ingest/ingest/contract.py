@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import best_match
 from referencing import Registry, Resource
 
-KINDS = ("readings", "commands", "events")
+KINDS = ("readings", "commands", "events", "metrics")
 
 
 class Contract:

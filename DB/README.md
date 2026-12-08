@@ -49,6 +49,11 @@ All timestamps are `timestamptz` and stored in UTC. Zone and device IDs follow t
 
 `UNIQUE (device_id, ts)` drops duplicates; index on `(zone_id, ts DESC)`.
 
+**`device_metrics`**: health of each node, one row per sample (only nodes with metrics enabled).
+`id`, `device_id` → `devices`, `ts`, `received_at`, `cpu_temp` (°C), `cpu_usage` (%), `load_1m`,
+`mem_total_mb`, `mem_available_mb`, `disk_used_pct` (%), `uptime_s`, `raw`. `UNIQUE (device_id, ts)`.
+Nothing purges it: one sample a minute is about 1,440 rows per node and day.
+
 **`forecasts`**: `id`, `zone_id` → `zones`, `source` (e.g. `open-meteo`), `fetched_at` (download
 time), `valid_at` (hour the forecast is for), `precipitation_mm`, `precipitation_prob` (0-100),
 `temp` (°C), `et0` (mm). `UNIQUE (zone_id, source, fetched_at, valid_at)`.
@@ -188,7 +193,7 @@ publishes to IoT Core: try it with `--dry-run` (see [`decision/README.md`](../de
 ## Ingestion service (`DB/ingest/`)
 
 Long-polls the `smart-gardening-ingest` queue (10 messages, 20 s wait) with the EC2 instance role
-and writes `readings` and `irrigation_events`. For each message:
+and writes `readings`, `irrigation_events` and `device_metrics`. For each message:
 
 1. Takes out the fields the IoT rule adds (`kind`, `received_at` in epoch ms, and `device_id`
    for events) and validates the rest against `docs/contracts/`. A missing or unknown `kind` is
