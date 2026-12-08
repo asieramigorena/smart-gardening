@@ -1,0 +1,389 @@
+{
+    "uid": "smart-gardening-nodes",
+    "title": "Node health",
+    "tags": [
+        "smart-gardening"
+    ],
+    "schemaVersion": 39,
+    "refresh": "30s",
+    "time": {
+        "from": "now-6h",
+        "to": "now"
+    },
+    "templating": {
+        "list": [
+            {
+                "name": "device",
+                "label": "Device",
+                "type": "query",
+                "datasource": {
+                    "type": "postgres",
+                    "uid": "smart-gardening-pg"
+                },
+                "query": "SELECT DISTINCT device_id FROM device_metrics ORDER BY 1;",
+                "refresh": 2,
+                "multi": true,
+                "includeAll": true,
+                "current": {
+                    "text": "All",
+                    "value": "$__all"
+                }
+            }
+        ]
+    },
+    "panels": [
+        {
+            "id": 1,
+            "type": "table",
+            "title": "Node status",
+            "datasource": {
+                "type": "postgres",
+                "uid": "smart-gardening-pg"
+            },
+            "description": "Last sample of each node. A node with an old 'Last seen' is off, offline or has the metrics disabled.",
+            "gridPos": {
+                "h": 6,
+                "w": 24,
+                "x": 0,
+                "y": 0
+            },
+            "fieldConfig": {
+                "defaults": {},
+                "overrides": [
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Last seen"
+                        },
+                        "properties": [
+                            {
+                                "id": "unit",
+                                "value": "dateTimeFromNow"
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "CPU temp"
+                        },
+                        "properties": [
+                            {
+                                "id": "unit",
+                                "value": "celsius"
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "CPU"
+                        },
+                        "properties": [
+                            {
+                                "id": "unit",
+                                "value": "percent"
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "RAM available"
+                        },
+                        "properties": [
+                            {
+                                "id": "unit",
+                                "value": "decmbytes"
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "RAM used"
+                        },
+                        "properties": [
+                            {
+                                "id": "unit",
+                                "value": "percent"
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Disk used"
+                        },
+                        "properties": [
+                            {
+                                "id": "unit",
+                                "value": "percent"
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Uptime"
+                        },
+                        "properties": [
+                            {
+                                "id": "unit",
+                                "value": "s"
+                            }
+                        ]
+                    }
+                ]
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "format": "table",
+                    "rawQuery": true,
+                    "rawSql": "SELECT DISTINCT ON (device_id) device_id AS \"Device\", ts AS \"Last seen\", cpu_temp AS \"CPU temp\", cpu_usage AS \"CPU\", load_1m AS \"Load (1 min)\", mem_available_mb AS \"RAM available\", round(100.0 * (mem_total_mb - mem_available_mb) / NULLIF(mem_total_mb, 0), 1) AS \"RAM used\", disk_used_pct AS \"Disk used\", uptime_s AS \"Uptime\" FROM device_metrics WHERE device_id IN ($device) ORDER BY device_id, ts DESC;",
+                    "datasource": {
+                        "type": "postgres",
+                        "uid": "smart-gardening-pg"
+                    }
+                }
+            ]
+        },
+        {
+            "id": 2,
+            "type": "timeseries",
+            "title": "CPU temperature",
+            "description": "The Pi 5 starts throttling around 80-85 °C.",
+            "datasource": {
+                "type": "postgres",
+                "uid": "smart-gardening-pg"
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 6
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "celsius",
+                    "min": 0,
+                    "custom": {
+                        "showPoints": "auto",
+                        "spanNulls": 600000
+                    }
+                },
+                "overrides": []
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "format": "time_series",
+                    "rawQuery": true,
+                    "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), device_id AS metric, avg(cpu_temp) AS value FROM device_metrics WHERE $__timeFilter(ts) AND device_id IN ($device) GROUP BY 1, 2 ORDER BY 1;",
+                    "datasource": {
+                        "type": "postgres",
+                        "uid": "smart-gardening-pg"
+                    }
+                }
+            ]
+        },
+        {
+            "id": 3,
+            "type": "timeseries",
+            "title": "CPU usage",
+            "description": "CPU time not idle, all cores.",
+            "datasource": {
+                "type": "postgres",
+                "uid": "smart-gardening-pg"
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 6
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "percent",
+                    "min": 0,
+                    "custom": {
+                        "showPoints": "auto",
+                        "spanNulls": 600000
+                    },
+                    "max": 100
+                },
+                "overrides": []
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "format": "time_series",
+                    "rawQuery": true,
+                    "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), device_id AS metric, avg(cpu_usage) AS value FROM device_metrics WHERE $__timeFilter(ts) AND device_id IN ($device) GROUP BY 1, 2 ORDER BY 1;",
+                    "datasource": {
+                        "type": "postgres",
+                        "uid": "smart-gardening-pg"
+                    }
+                }
+            ]
+        },
+        {
+            "id": 4,
+            "type": "timeseries",
+            "title": "RAM available",
+            "description": "Memory available for new processes.",
+            "datasource": {
+                "type": "postgres",
+                "uid": "smart-gardening-pg"
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 14
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "decmbytes",
+                    "min": 0,
+                    "custom": {
+                        "showPoints": "auto",
+                        "spanNulls": 600000
+                    }
+                },
+                "overrides": []
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "format": "time_series",
+                    "rawQuery": true,
+                    "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), device_id AS metric, avg(mem_available_mb) AS value FROM device_metrics WHERE $__timeFilter(ts) AND device_id IN ($device) GROUP BY 1, 2 ORDER BY 1;",
+                    "datasource": {
+                        "type": "postgres",
+                        "uid": "smart-gardening-pg"
+                    }
+                }
+            ]
+        },
+        {
+            "id": 5,
+            "type": "timeseries",
+            "title": "Disk used",
+            "description": "Root filesystem of the Pi.",
+            "datasource": {
+                "type": "postgres",
+                "uid": "smart-gardening-pg"
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 14
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "percent",
+                    "min": 0,
+                    "custom": {
+                        "showPoints": "auto",
+                        "spanNulls": 600000
+                    },
+                    "max": 100
+                },
+                "overrides": []
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "format": "time_series",
+                    "rawQuery": true,
+                    "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), device_id AS metric, avg(disk_used_pct) AS value FROM device_metrics WHERE $__timeFilter(ts) AND device_id IN ($device) GROUP BY 1, 2 ORDER BY 1;",
+                    "datasource": {
+                        "type": "postgres",
+                        "uid": "smart-gardening-pg"
+                    }
+                }
+            ]
+        },
+        {
+            "id": 6,
+            "type": "timeseries",
+            "title": "Load average (1 min)",
+            "description": "Above 4 on a Pi 5 means processes wait for a core.",
+            "datasource": {
+                "type": "postgres",
+                "uid": "smart-gardening-pg"
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 22
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "short",
+                    "min": 0,
+                    "custom": {
+                        "showPoints": "auto",
+                        "spanNulls": 600000
+                    }
+                },
+                "overrides": []
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "format": "time_series",
+                    "rawQuery": true,
+                    "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), device_id AS metric, avg(load_1m) AS value FROM device_metrics WHERE $__timeFilter(ts) AND device_id IN ($device) GROUP BY 1, 2 ORDER BY 1;",
+                    "datasource": {
+                        "type": "postgres",
+                        "uid": "smart-gardening-pg"
+                    }
+                }
+            ]
+        },
+        {
+            "id": 7,
+            "type": "timeseries",
+            "title": "Uptime",
+            "description": "A drop to zero is a reboot.",
+            "datasource": {
+                "type": "postgres",
+                "uid": "smart-gardening-pg"
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 22
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "s",
+                    "min": 0,
+                    "custom": {
+                        "showPoints": "auto",
+                        "spanNulls": 600000
+                    }
+                },
+                "overrides": []
+            },
+            "targets": [
+                {
+                    "refId": "A",
+                    "format": "time_series",
+                    "rawQuery": true,
+                    "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), device_id AS metric, avg(uptime_s) AS value FROM device_metrics WHERE $__timeFilter(ts) AND device_id IN ($device) GROUP BY 1, 2 ORDER BY 1;",
+                    "datasource": {
+                        "type": "postgres",
+                        "uid": "smart-gardening-pg"
+                    }
+                }
+            ]
+        }
+    ]
+}

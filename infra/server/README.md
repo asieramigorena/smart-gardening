@@ -323,6 +323,14 @@ never-executed commands, and readings in the `e2e-test` zone, which must not app
   most 15 min and only the first one carries the decision's `command_id`, so later pulses carry
   no litres.
 
+### Node health dashboard
+
+`grafana/dashboards/node-health.json` ("Node health"): CPU temperature and usage, load, RAM, disk
+and uptime of each node, from the `device_metrics` table. A node appears only if it has the
+metrics enabled (`METRICS_INTERVAL_S` in its `node.env`, see `node/README.md`). Rollout order:
+deploy this server (migration and ingestion), apply `infra/main` (IoT policy and topic rule),
+then enable the metrics on the nodes.
+
 ### Editing the dashboard
 
 1. Make your changes in the Grafana UI.

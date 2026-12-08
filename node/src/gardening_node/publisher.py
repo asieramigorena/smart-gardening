@@ -107,6 +107,13 @@ class Publisher:
             info.wait_for_publish(timeout)
         return True
 
+    def publish_metrics(self, payload):
+        """Publish encoded health metrics, only while connected: queued metrics would take
+        the place of readings in the offline queue."""
+        if not self._connected.is_set():
+            return False
+        return self.client.publish(self.cfg.metrics_topic, payload, qos=QOS).rc == mqtt.MQTT_ERR_SUCCESS
+
     def stop(self):
         self.client.disconnect()
         self.client.loop_stop()

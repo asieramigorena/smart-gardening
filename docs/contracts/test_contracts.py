@@ -22,7 +22,7 @@ from referencing import Registry, Resource
 
 CONTRACTS_DIR = Path(__file__).resolve().parent
 EXAMPLES_DIR = CONTRACTS_DIR / "examples"
-KINDS = ("readings", "commands", "events", "decision_request", "decision_response")
+KINDS = ("readings", "commands", "events", "metrics", "decision_request", "decision_response")
 MAX_PAYLOAD_BYTES = 8 * 1024                  # MQTT messages (rule 6)
 MAX_HTTP_BODY_BYTES = 256 * 1024              # decision API bodies
 HTTP_KINDS = ("decision_request", "decision_response")

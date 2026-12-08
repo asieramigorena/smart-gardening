@@ -61,6 +61,7 @@ See [`node.env.example`](node.env.example) for a template. Environment variables
 | `IOT_KEY` | No | `certs/<THING_NAME>.private.key` | Device private key path |
 | `IOT_ROOT_CA` | No | `certs/AmazonRootCA1.pem` | Root CA certificate path |
 | `READ_INTERVAL_S` | No | `300` | Reading interval in seconds (minimum `10`) |
+| `METRICS_INTERVAL_S` | No | `0` (off) | Seconds between node health metrics (minimum `10`) |
 | `GROVE_ADC_ADDRESS` | No | `0x08` | Hat I2C ADC address (`0x03–0x77`; `0x04` for older STM32 hats) |
 | `SOIL_RAW_DRY` | No | `0` | Raw ADC value when dry (`0–4095`) |
 | `SOIL_RAW_WET` | No | `4095` | Raw ADC value when wet (`0–4095`); must differ from `SOIL_RAW_DRY` |
@@ -179,6 +180,16 @@ The service subscribes to `smart-gardening/<THING_NAME>/commands` and follows `d
   shutdown (`systemctl stop`) an open valve is closed and `irrigation_finished` is sent.
 
 Test it from a laptop: `python tools/e2e_check/e2e_check.py --command --device pi-01 --zone bed-1`.
+
+## Node health metrics
+
+With `METRICS_INTERVAL_S` set, the service also publishes CPU temperature and usage, load, RAM,
+disk and uptime on `smart-gardening/<THING_NAME>/metrics` (Grafana dashboard "Node health").
+It runs in the same process and MQTT connection as the readings (IoT Core allows one connection
+per thing). Metrics are dropped while offline instead of queued.
+
+Order matters: apply the Terraform in `infra/main` (device policy and topic rule) and deploy the
+server **before** enabling it on a node.
 
 ## Updating a node
 

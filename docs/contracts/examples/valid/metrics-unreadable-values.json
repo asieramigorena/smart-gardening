@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "device_id": "pi-01",
+  "ts": "2026-12-08T10:15:00Z",
+  "cpu_temp": null,
+  "mem_available_mb": null
+}

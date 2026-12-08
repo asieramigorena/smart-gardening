@@ -10,7 +10,7 @@ from referencing import Registry, Resource
 
 SCHEMA_VERSION = 1
 MAX_PAYLOAD_BYTES = 8 * 1024  # rule 6
-KINDS = ("readings", "commands", "events")
+KINDS = ("readings", "commands", "events", "metrics")
 # node/src/gardening_node/contract.py -> repository root
 _REPO = Path(__file__).resolve().parents[3]
 CONTRACTS_DIR = Path(os.environ.get("SMART_GARDENING_CONTRACTS_DIR", _REPO / "docs" / "contracts"))
@@ -104,6 +104,11 @@ def build_reading(device_id, zone, taken_at, sensor_values, soil_raw_dry=None, s
     if soil_moisture is not None:
         body["soil_moisture"] = soil_moisture
     return body
+
+
+def build_metrics(device_id, taken_at, sample):
+    """Metrics body. `sample` comes from metrics.collect()."""
+    return {"schema_version": SCHEMA_VERSION, "device_id": device_id, "ts": utc_timestamp(taken_at), **sample}
 
 
 def parse_command(raw, validator):

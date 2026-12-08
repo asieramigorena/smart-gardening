@@ -12,7 +12,7 @@ import logging
 import psycopg
 from psycopg.types.json import Jsonb
 
-from .messages import Event, InvalidMessage, Message, Reading
+from .messages import METRIC_FIELDS, Event, InvalidMessage, Message, Metrics, Reading
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +48,14 @@ INSERT INTO irrigation_events (command_id, device_id, type, ts, duration_s, reas
 VALUES (%(command_id)s, %(device_id)s, %(type)s, %(ts)s, %(duration_s)s, %(reason)s,
         %(received_at)s, %(raw)s)
 ON CONFLICT (command_id, type) DO NOTHING
+RETURNING id
+"""
+
+
+INSERT_METRICS = f"""
+INSERT INTO device_metrics (device_id, ts, received_at, {", ".join(METRIC_FIELDS)}, raw)
+VALUES (%(device_id)s, %(ts)s, %(received_at)s, {", ".join(f"%({name})s" for name in METRIC_FIELDS)}, %(raw)s)
+ON CONFLICT (device_id, ts) DO NOTHING
 RETURNING id
 """
 
@@ -103,7 +111,24 @@ def store(conn: psycopg.Connection, message: Message) -> bool:
                     "raw": Jsonb(message.raw),
                 },
             )
-        else:  # pragma: no cover - parse() only returns the two types above
+        elif isinstance(message, Metrics):
+            cur.execute(INSERT_DEVICE_WITHOUT_ZONE, {"device_id": message.device_id})
+            if cur.fetchone():
+                log.warning(
+                    "unknown device registered without zone",
+                    extra={"fields": {"device_id": message.device_id}},
+                )
+            cur.execute(
+                INSERT_METRICS,
+                {
+                    "device_id": message.device_id,
+                    "ts": message.ts,
+                    "received_at": message.received_at,
+                    **message.values,
+                    "raw": Jsonb(message.raw),
+                },
+            )
+        else:  # pragma: no cover - parse() only returns the types above
             raise TypeError(f"unsupported message type {type(message).__name__}")
         return cur.fetchone() is not None
 
