@@ -17,7 +17,7 @@ than the automatic `GITHUB_TOKEN`, which is read-only.
 | `.github/workflows/python.yml` | `Python / ml` | `ML/` or `docs/contracts/` changed | Unit tests (unittest) of the ML code (`ML/tests`): garden model, training set, behavior tree controller (its command limits come from `docs/contracts/commands.schema.json`) and bucket forecaster. No network and no secrets needed; the dashboard inference tests are skipped because they need `data/dashboard/app`, which is built from downloaded data. |
 | `.github/workflows/infra.yml` | `Infra / terraform` | `infra/` changed | `terraform fmt -check`, then `terraform init -backend=false`, `terraform validate` and `tflint` in each root module (`infra/bootstrap`, `infra/main`). |
 
-`.github/dependabot.yml` opens a weekly PR against `dev` to update the actions used by the workflows.
+`.github/dependabot.yml` opens a weekly PR against `main` to update the actions used by the workflows.
 
 ## Required checks
 

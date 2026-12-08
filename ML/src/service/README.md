@@ -111,7 +111,7 @@ These two files are **not in the image**. The container reads them from `/config
 (`ML_SITE_CONFIG_DIR`), where compose mounts the repository root read-only (both files sit at the
 root). The folder is mounted, not the two files, because a file mount keeps showing the old file
 once `git pull` replaces it. Before each request the API checks whether a file's content changed
-(hash) and reloads it, so a merged change is live as soon as the server pulls it (`deploy.sh dev`).
+(hash) and reloads it, so a merged change is live as soon as the server pulls it (`deploy.sh main`).
 The API needs no rebuild and no restart.
 
 - **A broken edit** (bad TOML, θ_FC above θ_sat, an unknown soil…) is logged as
@@ -384,7 +384,7 @@ uvx --from openapi-spec-validator openapi-spec-validator docs/contracts/decision
 | Every decision warns `forecast_unavailable` | No outbound HTTPS from the instance, or Open-Meteo is down | `dc exec decision-api python -c "import urllib.request; urllib.request.urlopen('https://api.open-meteo.com')"` |
 | Every decision is `sensor fault` | The probe sends `null`, a constant value, or readings over 2 h old | Check the node; look at `diagnostics` and the `probe_fault` warning's flags |
 | Doses look too large or too small | The calibration or the zone settings are wrong | Calibrate the probe; check `area_m2` and the valve flow in `garden.toml` |
-| `404` for a zone that exists | The server has not pulled the change yet, or the edit is invalid (see above) | `deploy.sh dev`; check the log |
+| `404` for a zone that exists | The server has not pulled the change yet, or the edit is invalid (see above) | `deploy.sh main`; check the log |
 | `422` "Device in another zone" | The caller sent the wrong `zone` for the node | Send the zone from `devices.toml` |
 
 The container logs one line per decision:

@@ -32,9 +32,10 @@ only outbound HTTPS to Open-Meteo.
 
 ### Decision API
 
-The zone, soil and probe settings (`garden.toml`, `devices.toml`) are not in
-the image. Compose mounts `ML/config` read-only, and the API reloads a file when its content changes,
-so `deploy.sh dev` (which pulls the repository) is enough: no image rebuild, no restart. A broken
+The zone, soil and probe settings (`garden.toml`, `devices.toml`, at the repository root) are not
+in the image. Compose mounts the repository root read-only at `/config`, and the API reloads a
+file when its content changes, so `deploy.sh main` (which pulls the repository) is enough: no
+image rebuild, no restart. A broken
 edit is logged and the previous version is kept
 ([details](../../ML/src/service/README.md#site-configuration-mounted-reloaded-on-change-no-rebuild-no-restart)). To check it from a laptop, open a tunnel to port 8080
 and call it:
@@ -78,9 +79,9 @@ they say otherwise.
 sudo dnf install -y git
 sudo git clone https://github.com/asieramigorena/smart-gardening.git /opt/smart-gardening/repo
 
-# 2. Deploy a branch (dev for now, see below). Installs the AWS CLI, jq and a recent buildx if
+# 2. Deploy main (see "Which branch" below). Installs the AWS CLI, jq and a recent buildx if
 #    missing, writes /opt/smart-gardening/.env and starts the stack.
-sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh dev
+sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh main
 
 # 3. Check: postgres healthy, migrate and db-roles "Exited (0)", ingest healthy after ~1 min
 cd /opt/smart-gardening/repo/infra/server
@@ -105,12 +106,13 @@ After a merge, deploy the branch again. It fast-forwards the clone, refreshes th
 SSM, applies new migrations and rebuilds/restarts what changed:
 
 ```sh
-sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh dev
+sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh main
 ```
 
-**Which branch:** deploy `dev` until the first release. `main` will be the production branch from
-then on, but it does not have the server code yet (and `deploy.sh` with no argument still means
-`main`, so always pass the branch).
+**Which branch:** `main`, the branch every PR is merged into (`dev` is no longer used).
+`deploy.sh` with no argument also means `main`; the commands pass it to stay explicit. A clone
+that is still on `dev` switches to `main` on the next `deploy.sh main` (it checks out the branch
+and fast-forwards it).
 
 The deploy fails (and changes nothing) if someone edited files in `/opt/smart-gardening/repo`.
 
@@ -222,7 +224,7 @@ dc stop ingest decision grafana
 dc exec -T postgres pg_restore -U postgres -d smart_gardening --clean --if-exists --single-transaction \
   < /tmp/restore.dump
 rm /tmp/restore.dump
-sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh dev    # reapplies newer migrations, starts everything
+sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh main   # reapplies newer migrations, starts everything
 ```
 
 `--single-transaction` makes it all-or-nothing. Roles are not in the dump; they already exist
