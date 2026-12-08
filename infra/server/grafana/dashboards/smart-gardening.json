@@ -184,7 +184,7 @@
             "id": 3,
             "type": "table",
             "title": "Device status",
-            "description": "Every registered device of the selected zones with its last reading. Age is red when the last reading is older than 15 minutes (3 reading intervals of 5 min), or 'never' when the device has not sent any reading yet; green otherwise. Last decision is the latest decision stored for the device's zone; Hours since decision turns yellow from 1.5 h and red from 2 h (the decision service runs every hour), or 'never' in red when the zone has no decision yet, so a zone it keeps failing on stands out.",
+            "description": "Every registered device of the selected zones with its last reading. Age (min) is red when the last reading is older than 15 minutes (3 reading intervals of 5 min), or 'never' when the device has not sent any reading yet; green otherwise. Last decision is the latest decision stored for the device's zone; Since decision (h) turns yellow from 1.5 h and red from 2 h (the decision service runs every hour), or 'never' in red when the zone has no decision yet, so a zone it keeps failing on stands out.",
             "gridPos": {
                 "h": 8,
                 "w": 12,
@@ -198,6 +198,30 @@
             "fieldConfig": {
                 "defaults": {},
                 "overrides": [
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Device"
+                        },
+                        "properties": [
+                            {
+                                "id": "custom.width",
+                                "value": 70
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Zone"
+                        },
+                        "properties": [
+                            {
+                                "id": "custom.width",
+                                "value": 70
+                            }
+                        ]
+                    },
                     {
                         "matcher": {
                             "id": "byName",
@@ -224,7 +248,7 @@
                     {
                         "matcher": {
                             "id": "byName",
-                            "options": "Age"
+                            "options": "Age (min)"
                         },
                         "properties": [
                             {
@@ -276,13 +300,17 @@
                                 "value": {
                                     "type": "color-background"
                                 }
+                            },
+                            {
+                                "id": "custom.width",
+                                "value": 90
                             }
                         ]
                     },
                     {
                         "matcher": {
                             "id": "byName",
-                            "options": "Hours since decision"
+                            "options": "Since decision (h)"
                         },
                         "properties": [
                             {
@@ -334,6 +362,10 @@
                                 "value": {
                                     "type": "color-background"
                                 }
+                            },
+                            {
+                                "id": "custom.width",
+                                "value": 140
                             }
                         ]
                     }
@@ -344,7 +376,7 @@
                     "refId": "A",
                     "format": "table",
                     "rawQuery": true,
-                    "rawSql": "SELECT d.id AS \"Device\", d.zone_id AS \"Zone\", r.ts AS \"Last reading\", EXTRACT(EPOCH FROM (now() - r.ts)) / 60.0 AS \"Age\", ld.decided_at AS \"Last decision\", EXTRACT(EPOCH FROM (now() - ld.decided_at)) / 3600.0 AS \"Hours since decision\" FROM devices d LEFT JOIN LATERAL (SELECT ts FROM readings WHERE device_id = d.id AND zone_id <> 'e2e-test' ORDER BY ts DESC LIMIT 1) r ON true LEFT JOIN LATERAL (SELECT decided_at FROM decisions WHERE zone_id = d.zone_id ORDER BY decided_at DESC LIMIT 1) ld ON true WHERE d.zone_id IN ($zone) AND d.zone_id <> 'e2e-test' AND d.id IN ($device) ORDER BY d.id;"
+                    "rawSql": "SELECT d.id AS \"Device\", d.zone_id AS \"Zone\", r.ts AS \"Last reading\", EXTRACT(EPOCH FROM (now() - r.ts)) / 60.0 AS \"Age (min)\", ld.decided_at AS \"Last decision\", EXTRACT(EPOCH FROM (now() - ld.decided_at)) / 3600.0 AS \"Since decision (h)\" FROM devices d LEFT JOIN LATERAL (SELECT ts FROM readings WHERE device_id = d.id AND zone_id <> 'e2e-test' ORDER BY ts DESC LIMIT 1) r ON true LEFT JOIN LATERAL (SELECT decided_at FROM decisions WHERE zone_id = d.zone_id ORDER BY decided_at DESC LIMIT 1) ld ON true WHERE d.zone_id IN ($zone) AND d.zone_id <> 'e2e-test' AND d.id IN ($device) ORDER BY d.id;"
                 }
             ]
         },
@@ -392,7 +424,7 @@
                     "refId": "A",
                     "format": "table",
                     "rawQuery": true,
-                    "rawSql": "SELECT date_trunc('day', e.ts) AS \"Day\", round(sum(COALESCE(d.water_l, 0)), 1) AS \"Liters\", round(sum(COALESCE(e.duration_s, 0)) / 60.0, 1) AS \"Minutes\" FROM irrigation_events e JOIN devices dev ON dev.id = e.device_id LEFT JOIN decisions d ON d.command_id = e.command_id WHERE e.type = 'irrigation_finished' AND $__timeFilter(e.ts) AND dev.zone_id IN ($zone) AND dev.zone_id <> 'e2e-test' GROUP BY 1 ORDER BY 1;"
+                    "rawSql": "SELECT to_char(date_trunc('day', e.ts), 'DD Mon') AS \"Day\", round(sum(COALESCE(d.water_l, 0)), 1) AS \"Liters\", round(sum(COALESCE(e.duration_s, 0)) / 60.0, 1) AS \"Minutes\" FROM irrigation_events e JOIN devices dev ON dev.id = e.device_id LEFT JOIN decisions d ON d.command_id = e.command_id WHERE e.type = 'irrigation_finished' AND $__timeFilter(e.ts) AND dev.zone_id IN ($zone) AND dev.zone_id <> 'e2e-test' GROUP BY date_trunc('day', e.ts) ORDER BY date_trunc('day', e.ts);"
                 }
             ]
         },
