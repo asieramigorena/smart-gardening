@@ -76,3 +76,12 @@ INSERT INTO irrigation_events (command_id, device_id, type, ts, duration_s, reas
   ('22222222-2222-2222-2222-222222222205', 'pi-02', 'irrigation_started',  now() - interval '30 hours' + interval '5 seconds',  NULL, NULL,   now() - interval '30 hours' + interval '6 seconds',  '{"source":"dev-seed"}'::jsonb),
   ('22222222-2222-2222-2222-222222222205', 'pi-02', 'irrigation_finished', now() - interval '30 hours' + interval '205 seconds', 200, NULL,   now() - interval '30 hours' + interval '206 seconds', '{"source":"dev-seed"}'::jsonb)
 ON CONFLICT (command_id, type) DO NOTHING;
+-- Node health of the last 6 hours, one sample a minute (dashboard "Node health")
+INSERT INTO device_metrics (device_id, ts, received_at, cpu_temp, cpu_usage, load_1m, mem_total_mb,
+                            mem_available_mb, disk_used_pct, uptime_s, raw)
+SELECT d, t, t, round((46 + 4 * sin(n / 40.0) + random())::numeric, 1), round((3 + 5 * random())::numeric, 1),
+       round((0.1 + 0.3 * random())::numeric, 2), 8063, 7400 - (n % 60), 21.4, 90000 - n * 60, '{"source":"dev-seed"}'::jsonb
+FROM unnest(ARRAY['pi-01', 'pi-02']) AS d,
+     generate_series(0, 359) AS n,
+     LATERAL (SELECT date_trunc('minute', now()) - make_interval(mins => n) AS t) AS s
+ON CONFLICT (device_id, ts) DO NOTHING;

@@ -49,11 +49,12 @@ data "aws_iam_policy_document" "iot_device" {
   }
 
   statement {
-    sid     = "PublishReadingsAndEvents"
+    sid     = "PublishReadingsEventsAndMetrics"
     actions = ["iot:Publish"]
     resources = [
       "${local.iot_arn_prefix}:topic/smart-gardening/${local.iot_thing_name}/readings",
       "${local.iot_arn_prefix}:topic/smart-gardening/${local.iot_thing_name}/events",
+      "${local.iot_arn_prefix}:topic/smart-gardening/${local.iot_thing_name}/metrics",
     ]
   }
 
@@ -82,15 +83,15 @@ resource "aws_iot_policy_attachment" "device" {
   target = aws_iot_certificate.device[each.key].arn
 }
 
-# Topic rule: readings and events go to the ingestion queue, enriched with the device ID taken
+# Topic rule: readings, events and metrics go to the ingestion queue, enriched with the device ID taken
 # from the topic (it overrides any device_id in the payload), the message kind and the time
 # IoT Core received it (ms since epoch). Commands are not forwarded.
 resource "aws_iot_topic_rule" "ingest" {
   name        = "smart_gardening_ingest" # rule names only allow letters, digits and _
-  description = "Forward device readings and events to the ingestion SQS queue."
+  description = "Forward device readings, events and metrics to the ingestion SQS queue."
   enabled     = true
   sql_version = "2016-03-23"
-  sql         = "SELECT *, topic(2) AS device_id, topic(3) AS kind, timestamp() AS received_at FROM 'smart-gardening/+/+' WHERE topic(3) = 'readings' OR topic(3) = 'events'"
+  sql         = "SELECT *, topic(2) AS device_id, topic(3) AS kind, timestamp() AS received_at FROM 'smart-gardening/+/+' WHERE topic(3) = 'readings' OR topic(3) = 'events' OR topic(3) = 'metrics'"
 
   sqs {
     queue_url  = aws_sqs_queue.ingest.id
