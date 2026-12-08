@@ -298,17 +298,28 @@ never-executed commands, and readings in the `e2e-test` zone, which must not app
 
 - **`e2e-test` zone**: excluded from the `zone` and `device` variables and, explicitly, from
   every panel query (`zone_id <> 'e2e-test'`), as required by `DB/README.md`.
-- **Soil moisture**: two panels, `soil_moisture` (%, 0-100, calibrated sensors only) and
-  `soil_moisture_raw` (ADC, 0-4095).
+- **Soil moisture**: two panels, **Water in the bed (m³)** (`soil_moisture`, water in the whole
+  bed) and `soil_moisture_raw` (ADC, 0-4095). The m³ values are only indicative while the probe
+  calibration is provisional (`devices.toml`, `node.env`).
 - **Daily irrigation** counts only `irrigation_finished` events (minutes from their
   `duration_s`, liters from the `water_l` of the decision with the same `command_id`), filtered
   by the zone of the reporting device.
 - **Device status** lists every device in `devices`, red when the last reading is older than
-  15 minutes (3 reading intervals) or when there is none (`never`).
-- **Water savings** multiplies the rain-skipped decisions (`irrigate = false AND reason ILIKE
-  '%rain%'`) by the `baseline_liters` constant (default 4.5 L, in Dashboard settings ->
-  Variables). Both are provisional: the `reason` format is set by the decision service, and
-  there is no baseline in the database yet.
+  15 minutes (3 reading intervals) or when there is none (`never`). It also shows the last
+  decision stored for the device's zone and the hours since then (yellow from 1.5 h, red from
+  2 h; the decision service runs every hour; `never` in red when the zone has no decision), so
+  a zone it keeps failing on stands out.
+- **Irrigation decisions** splits `reason` (`"<rule>: <sentence>"`) into **Rule** and
+  **Reason**, shows the valve time of the whole decision in minutes and the `model_version`
+  (**Model**).
+- **Water savings** multiplies the rain-skipped decisions (`irrigate = false AND reason LIKE
+  'rain expected:%'`) by the `baseline_liters` constant (default 4.5 L, in Dashboard settings ->
+  Variables). The baseline is provisional: there is none in the database yet.
+- **Irrigation marks**: blue bands on the Water in the bed panel, one per `irrigation_finished`
+  event (one per pulse), labelled with the pulse's minutes. The decision's total litres are
+  appended only on the first pulse: the decision service splits an irrigation into pulses of at
+  most 15 min and only the first one carries the decision's `command_id`, so later pulses carry
+  no litres.
 
 ### Editing the dashboard
 
