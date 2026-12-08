@@ -37,7 +37,7 @@ SELECT
   t,
   t + interval '2 seconds',
   round(2200 + 300 * cos(extract(epoch FROM t) / 14400.0))::int,
-  NULL, -- uncalibrated sensor: only in the raw (ADC) panel
+  round((0.96 * (0.50 + 0.12 * cos(extract(epoch FROM t) / 14400.0)))::numeric, 3),
   round((20 + 4 * cos(extract(epoch FROM t) / 13750.0))::numeric, 1),
   round((65 - 8 * cos(extract(epoch FROM t) / 13750.0))::numeric, 1),
   round(greatest(0, 70 * cos(extract(epoch FROM t) / 13750.0))::numeric, 1),
@@ -54,14 +54,16 @@ ON CONFLICT (device_id, ts) DO NOTHING;
 
 -- Sample irrigation decisions (fixed UUIDs so re-running is idempotent).
 -- 105 is rejected by the device (busy) and 106 never gets an event: neither counts as irrigated.
+-- reason is "<rule>: <sentence>" as the decision service stores it (rule from
+-- docs/contracts/decision_response.schema.json).
 INSERT INTO decisions (id, zone_id, decided_at, irrigate, duration_s, water_l, reason, model_version, command_id) VALUES
-  ('11111111-1111-1111-1111-111111111101', 'bed-1', now() - interval '20 hours', true,  300, 4.5, 'low_soil_moisture', 'v0.1', '22222222-2222-2222-2222-222222222201'),
-  ('11111111-1111-1111-1111-111111111102', 'bed-2', now() - interval '16 hours', false, NULL, 0,  'rain_forecast',     'v0.1', NULL),
-  ('11111111-1111-1111-1111-111111111103', 'bed-1', now() - interval '8 hours',  true,  180, 2.7, 'low_soil_moisture', 'v0.1', '22222222-2222-2222-2222-222222222202'),
-  ('11111111-1111-1111-1111-111111111104', 'bed-1', now() - interval '4 hours',  false, NULL, 0,  'rain_forecast',     'v0.1', NULL),
-  ('11111111-1111-1111-1111-111111111105', 'bed-2', now() - interval '2 hours',  true,  240, 3.6, 'low_soil_moisture', 'v0.1', '22222222-2222-2222-2222-222222222203'),
-  ('11111111-1111-1111-1111-111111111106', 'bed-1', now() - interval '1 hour',   true,  120, 1.8, 'low_soil_moisture', 'v0.1', '22222222-2222-2222-2222-222222222204'),
-  ('11111111-1111-1111-1111-111111111107', 'bed-2', now() - interval '30 hours', true,  200, 3.0, 'low_soil_moisture', 'v0.1', '22222222-2222-2222-2222-222222222205')
+  ('11111111-1111-1111-1111-111111111101', 'bed-1', now() - interval '20 hours', true,  300, 4.5, 'refill: The soil moisture drops below the refill point within 24 h and the rain forecast does not cover the dose: refill.', 'v0.1', '22222222-2222-2222-2222-222222222201'),
+  ('11111111-1111-1111-1111-111111111102', 'bed-2', now() - interval '16 hours', false, NULL, 0,  'rain expected: The bed will need water within 24 h, but the forecast rain covers the dose: hold.', 'v0.1', NULL),
+  ('11111111-1111-1111-1111-111111111103', 'bed-1', now() - interval '8 hours',  true,  180, 2.7, 'refill: The soil moisture drops below the refill point within 24 h and the rain forecast does not cover the dose: refill.', 'v0.1', '22222222-2222-2222-2222-222222222202'),
+  ('11111111-1111-1111-1111-111111111104', 'bed-1', now() - interval '4 hours',  false, NULL, 0,  'rain expected: The bed will need water within 24 h, but the forecast rain covers the dose: hold.', 'v0.1', NULL),
+  ('11111111-1111-1111-1111-111111111105', 'bed-2', now() - interval '2 hours',  true,  240, 3.6, 'refill: The soil moisture drops below the refill point within 24 h and the rain forecast does not cover the dose: refill.', 'v0.1', '22222222-2222-2222-2222-222222222203'),
+  ('11111111-1111-1111-1111-111111111106', 'bed-1', now() - interval '1 hour',   true,  120, 1.8, 'refill: The soil moisture drops below the refill point within 24 h and the rain forecast does not cover the dose: refill.', 'v0.1', '22222222-2222-2222-2222-222222222204'),
+  ('11111111-1111-1111-1111-111111111107', 'bed-2', now() - interval '30 hours', true,  200, 3.0, 'refill: The soil moisture drops below the refill point within 24 h and the rain forecast does not cover the dose: refill.', 'v0.1', '22222222-2222-2222-2222-222222222205')
 ON CONFLICT (id) DO NOTHING;
 
 -- Sample irrigation events linked to the decisions above
