@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 
-from . import contract, sensors
+from . import contract, metrics, sensors
 from .config import ConfigError, NodeConfig, load_config
 from .irrigation import Irrigation
 from .publisher import Publisher
@@ -84,6 +84,22 @@ def publish_reading(publisher, validator):
         logger.info("sent %s %s", cfg.topic, payload.decode())
         return True
     return False
+
+
+def publish_metrics(publisher, validator):
+    if not check_clock():
+        return False
+    errors = {}
+    sample = metrics.collect(errors=errors)
+    for name, error in errors.items():
+        logger.warning("metric %s failed: %s", name, error)
+    body = contract.build_metrics(publisher.cfg.thing_name, datetime.now(timezone.utc), sample)
+    try:
+        payload = contract.encode(body, validator)
+    except contract.ContractError as exc:
+        logger.error("metrics not sent, they break the contract: %s", exc)
+        return False
+    return publisher.publish_metrics(payload)
 
 
 def main():
@@ -163,6 +179,12 @@ def main():
         next_run_time=datetime.now(),  # also once at start (publisher.start() already waited for the connection)
         coalesce=True, misfire_grace_time=600, max_instances=1,
     )
+    if cfg.metrics_interval_s:
+        scheduler.add_job(
+            publish_metrics, "interval", seconds=cfg.metrics_interval_s, args=[publisher, validators["metrics"]],
+            next_run_time=datetime.now(), coalesce=True, misfire_grace_time=60, max_instances=1,
+        )
+        logger.info("publishing node metrics every %s s to %s", cfg.metrics_interval_s, cfg.metrics_topic)
     # systemd stops the service with SIGTERM: leave through a clean disconnect
     signal.signal(signal.SIGTERM, lambda *_: scheduler.shutdown(wait=False))
     logger.info("publishing every %s s to %s", cfg.read_interval_s, cfg.topic)

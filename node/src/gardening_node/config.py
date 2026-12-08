@@ -11,6 +11,7 @@ from dotenv import dotenv_values
 DEFAULT_CONFIG_DIR = "/etc/smart-gardening"
 DEFAULT_READ_INTERVAL_S = 300
 MIN_READ_INTERVAL_S = 10
+MIN_METRICS_INTERVAL_S = 10
 DEFAULT_ADC_ADDRESS = 0x08
 MIN_ADC_ADDRESS = 0x03
 MAX_ADC_ADDRESS = 0x77
@@ -33,7 +34,7 @@ SOIL_DEFAULTS = {
 REQUIRED = ("IOT_ENDPOINT", "THING_NAME", "ZONE")
 OPTIONAL_PATHS = ("IOT_CERT", "IOT_KEY", "IOT_ROOT_CA")
 OPTIONAL_SETTINGS = ("READ_INTERVAL_S", "GROVE_ADC_ADDRESS", "SOIL_RAW_DRY", "SOIL_RAW_WET", "SOIL_THETA_DRY",
-                     "SOIL_THETA_WET", *SOIL_BED_KEYS)
+                     "SOIL_THETA_WET", "METRICS_INTERVAL_S", *SOIL_BED_KEYS)
 # Patterns of docs/contracts/README.md ("Common fields")
 _PATTERNS = {
     "THING_NAME": re.compile(r"[A-Za-z0-9_-]{1,64}"),  # device_id
@@ -54,6 +55,7 @@ class NodeConfig:
     key: Path
     root_ca: Path
     read_interval_s: int = DEFAULT_READ_INTERVAL_S
+    metrics_interval_s: int = 0  # health metrics off by default: the IoT policy must allow the topic
     adc_address: int = DEFAULT_ADC_ADDRESS
     soil_raw_dry: int = SOIL_DEFAULTS["SOIL_RAW_DRY"]
     soil_raw_wet: int = SOIL_DEFAULTS["SOIL_RAW_WET"]
@@ -68,6 +70,10 @@ class NodeConfig:
     def topic(self):
         """Readings topic of the contract: smart-gardening/{device_id}/readings."""
         return f"smart-gardening/{self.thing_name}/readings"
+
+    @property
+    def metrics_topic(self):
+        return f"smart-gardening/{self.thing_name}/metrics"
 
     @property
     def commands_topic(self):
@@ -152,6 +158,17 @@ def _parse_bed_volume(values):
     return volume
 
 
+def _parse_metrics_interval(raw):
+    """Seconds between health metrics; 0 (the default) disables them."""
+    try:
+        value = int(raw or 0)
+    except ValueError as exc:
+        raise ConfigError(f"METRICS_INTERVAL_S={raw!r} must be an integer") from exc
+    if value != 0 and value < MIN_METRICS_INTERVAL_S:
+        raise ConfigError(f"METRICS_INTERVAL_S={value} must be 0 (off) or at least {MIN_METRICS_INTERVAL_S}")
+    return value
+
+
 def config_dir():
     return Path(os.environ.get("SMART_GARDENING_CONFIG_DIR", DEFAULT_CONFIG_DIR)).expanduser()
 
@@ -199,6 +216,7 @@ def load_config(directory=None, environ=None):
         key=paths["IOT_KEY"],
         root_ca=paths["IOT_ROOT_CA"],
         read_interval_s=read_interval_s,
+        metrics_interval_s=_parse_metrics_interval(values.get("METRICS_INTERVAL_S")),
         adc_address=adc_address,
         soil_raw_dry=soil_raw_dry,
         soil_raw_wet=soil_raw_wet,
