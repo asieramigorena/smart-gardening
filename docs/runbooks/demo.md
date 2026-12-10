@@ -1,4 +1,4 @@
-# Demo runbook (MVP, 11 December)
+# Demo runbook (v1.0, week of 14 December)
 
 What to check before the demo, what to show and in which order, and what to do when something
 breaks in front of the audience. Every command runs **from a laptop** with the team AWS profile
@@ -28,7 +28,7 @@ alias dc='sudo docker compose --env-file /opt/smart-gardening/.env'
 | Node | Zone | Notes |
 |---|---|---|
 | `pi-01` | `bed-1` (Bed 1) | The first node |
-| `pi-02` | `bed-2` (Bed 2) | Added for the demo: migration `20261205180000_add_bed2_pi02.sql`, `var.devices`, provisioned with `node/provision.sh <ssh-host> pi-02 bed-2`, registered in `garden.toml` / `devices.toml` with a provisional calibration copied from `pi-01` (see [Adding a node](../../infra/README.md#adding-a-node)) |
+| `pi-02` | `bed-2` (Bed 2) | Added for the demo: migration `20261205180000_add_bed2_pi02.sql`, `var.devices`, provisioned with `node/provision.sh <ssh-host> pi-02 bed-2`, registered in `garden.toml` / `devices.toml` with its own provisional air/water calibration (`raw_dry = 0`, `raw_wet = 2317`, measured on 2026-12-10) (see [Adding a node](../../infra/README.md#adding-a-node)) |
 
 Every per-node command below has a `pi-02` / `bed-2` twin: **always pass both `--device` and
 `--zone`**, and keep them paired (`pi-02` only ever with `bed-2`). A command for the wrong zone is

@@ -502,7 +502,7 @@ Until the probe is calibrated in the bed's soil, use the provisional air/water c
 1. Merge, then on the server `sudo /opt/smart-gardening/repo/infra/server/scripts/deploy.sh main`.
    It pulls the repository; the decision API picks the files up on its next request. Nothing is
    rebuilt and the container is not restarted.
-2. Confirm the API loaded them (`dc` is the compose alias of [Server](#server-dc)):
+2. Confirm the API loaded them (`dc` is the compose alias of [Server stack: Logs](server/README.md#logs)):
 
    ```sh
    dc logs decision-api | grep decision-api.site

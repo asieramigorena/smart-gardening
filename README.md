@@ -129,8 +129,8 @@ A reading:
   "device_id": "pi-01",
   "zone": "bed-1",
   "ts": "2026-11-19T10:15:00Z",
-  "soil_moisture_raw": 2310,
-  "soil_moisture": 0.166,
+  "soil_moisture_raw": 1015,
+  "soil_moisture": 0.48,
   "air_temp": 14.2,
   "air_humidity": 63.0,
   "light": 72
@@ -272,7 +272,7 @@ Check it with `./run.sh -m gardening_node.check_sensors` (sensors) and
 
 ## CI
 
-Every pull request to `dev` or `main` runs these checks; all must pass before merging:
+Every pull request to `main` runs these checks; all must pass before merging:
 
 - `Security / gitleaks`: no secrets in the new commits (also catches anything that skipped the pre-commit hook)
 - `Python / lint`: ruff on `node/`, `ML/`, `DB/`, `decision/`, `tools/` and `docs/contracts/` (real errors only, no style)

@@ -108,4 +108,4 @@ tools/                     simulator/, e2e_check/, calibration/
 ```
 
 The repository is a monorepo: every component is in one place so a contract change and the code
-that implements it are reviewed in the same pull request (inferred).
+that implements it are reviewed in the same pull request.

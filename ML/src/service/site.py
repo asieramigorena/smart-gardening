@@ -1,6 +1,7 @@
 """
 site.py
-The site configuration the API reads per request (ML/config/garden.toml and devices.toml), kept
+The site configuration the API reads per request (garden.toml and devices.toml at the repository
+root, mounted at /config), kept
 OUTSIDE the image and reloaded when a file changes: engineers add zones, soils and devices
 without rebuilding or restarting the API. A broken edit keeps the last good version and is
 logged, so a typo cannot take the API down.
