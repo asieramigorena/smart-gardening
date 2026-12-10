@@ -39,7 +39,7 @@ changes with the kernel, so the code looks it up by label.
 In the MVP the valve is an **LED on `D16`** (see
 [Design decisions](Design-decisions#led-simulated-valve-for-the-mvp)). The `Valve` class in
 `sensors.py` is the only code that switches it, so a relay driving a real solenoid valve can
-replace the LED on the same pin without changing the rest of the node (inferred). The valve is
+replace the LED on the same pin without changing the rest of the node. The valve is
 switched off by a local timer on the Pi, not by a second message, so it closes even if the
 network drops while it is open.
 
@@ -109,9 +109,10 @@ Procedure (full version in
 4. Run the calibration check, which must end with `OK calibrated`:
    `tools/calibration/run.sh <user>@<node-host>` (see [Tooling and CI](Tooling-and-CI#calibration-check)).
 
-**Current state:** both probes use a **provisional** air/water calibration
-(`raw_dry = 0`, `raw_wet = 2030`, `theta_dry = 0.0`, `theta_wet = 1.0`, `provisional = true` in
-`devices.toml`). With it, θ values and doses are indicative only; the demo runbook says to keep
+**Current state:** both probes use a **provisional** air/water calibration (probe in air = θ 0.0,
+prongs in water = θ 1.0, `provisional = true` in `devices.toml`): `pi-01` `raw_dry = 0`,
+`raw_wet = 2030`; `pi-02` `raw_dry = 0`, `raw_wet = 2317`. With it, θ values and doses are
+indicative only; the demo runbook says to keep
 the decision service stopped for a device until its probe is calibrated in the bed's soil.
 
 ## Bill of materials (per node)

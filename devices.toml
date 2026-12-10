@@ -6,8 +6,6 @@
 #   raw_dry  → theta_dry   probe in the bed's soil, air-dried (or a sample dried in an oven)
 #   raw_wet  → theta_wet   the same soil just after soaking it, once free water has drained (~θ_FC)
 # Measure θ of both samples by weight: (wet mass − dry mass) / (water density · sample volume).
-# The node's own SOIL_RAW_DRY / SOIL_RAW_WET (probe in air / in water) are NOT this: they give a
-# relative %, not θ.
 
 schema_version = 1
 
@@ -23,13 +21,15 @@ theta_dry = 0.0
 theta_wet = 1.0
 provisional = true
 
-# PROVISIONAL: copied from pi-01 until pi-02's own probe is measured the same way (probe in air,
-# prongs in a glass of water), then calibrated in bed-2's soil as described above. pi-02's
-# node.env must carry the same four numbers (SOIL_RAW_DRY/WET, SOIL_THETA_DRY/WET).
+# PROVISIONAL: measured on 2026-12-10 with the probe in air (raw 0) and its prongs in a glass of
+# water (raw 2273-2329, rising), not in the bed's soil: θ here is the share of water around the
+# prongs (0 in air, 1 in water). pi-02's node.env must carry the same four numbers:
+# SOIL_RAW_DRY=0, SOIL_RAW_WET=2317, SOIL_THETA_DRY=0.0, SOIL_THETA_WET=1.0.
+# Replace with the soil calibration above when possible.
 [devices.pi-02]
 zone = "bed-2"
 raw_dry = 0
-raw_wet = 2030
+raw_wet = 2317
 theta_dry = 0.0
 theta_wet = 1.0
 provisional = true
