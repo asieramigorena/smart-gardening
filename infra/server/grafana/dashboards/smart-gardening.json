@@ -97,7 +97,7 @@
             "id": 1,
             "type": "timeseries",
             "title": "Water in the bed (m³)",
-            "description": "m³ of water in the whole bed per zone, 5 min averages. Values are indicative while the probe calibration is provisional (devices.toml / node.env).",
+            "description": "m³ of water in the whole bed per zone, averages of 30 s or more, depending on the time range. Values are indicative while the probe calibration is provisional (devices.toml / node.env).",
             "gridPos": {
                 "h": 8,
                 "w": 12,
@@ -112,7 +112,10 @@
                 "defaults": {
                     "unit": "m3",
                     "decimals": 3,
-                    "min": 0
+                    "min": 0,
+                    "custom": {
+                        "spanNulls": 600000
+                    }
                 },
                 "overrides": []
             },
@@ -121,15 +124,16 @@
                     "refId": "A",
                     "format": "time_series",
                     "rawQuery": true,
-                    "rawSql": "SELECT $__timeGroupAlias(ts, 5m), zone_id AS metric, avg(soil_moisture) AS value FROM readings WHERE $__timeFilter(ts) AND zone_id IN ($zone) AND zone_id <> 'e2e-test' AND device_id IN ($device) GROUP BY 1, 2 ORDER BY 1;"
+                    "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), zone_id AS metric, avg(soil_moisture) AS value FROM readings WHERE $__timeFilter(ts) AND zone_id IN ($zone) AND zone_id <> 'e2e-test' AND device_id IN ($device) GROUP BY 1, 2 ORDER BY 1;"
                 }
-            ]
+            ],
+            "interval": "30s"
         },
         {
             "id": 8,
             "type": "timeseries",
             "title": "Soil moisture raw (ADC)",
-            "description": "Raw soil_moisture_raw ADC value per zone, 5 min averages. Not comparable between sensors until they are calibrated.",
+            "description": "Raw soil_moisture_raw ADC value per zone, averages of 30 s or more, depending on the time range. Not comparable between sensors until they are calibrated.",
             "gridPos": {
                 "h": 8,
                 "w": 12,
@@ -144,7 +148,10 @@
                 "defaults": {
                     "unit": "none",
                     "decimals": 0,
-                    "min": 0
+                    "min": 0,
+                    "custom": {
+                        "spanNulls": 600000
+                    }
                 },
                 "overrides": []
             },
@@ -153,9 +160,10 @@
                     "refId": "A",
                     "format": "time_series",
                     "rawQuery": true,
-                    "rawSql": "SELECT $__timeGroupAlias(ts, 5m), zone_id AS metric, avg(soil_moisture_raw) AS value FROM readings WHERE $__timeFilter(ts) AND zone_id IN ($zone) AND zone_id <> 'e2e-test' AND device_id IN ($device) GROUP BY 1, 2 ORDER BY 1;"
+                    "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), zone_id AS metric, avg(soil_moisture_raw) AS value FROM readings WHERE $__timeFilter(ts) AND zone_id IN ($zone) AND zone_id <> 'e2e-test' AND device_id IN ($device) GROUP BY 1, 2 ORDER BY 1;"
                 }
-            ]
+            ],
+            "interval": "30s"
         },
         {
             "id": 2,
@@ -176,9 +184,17 @@
                     "refId": "A",
                     "format": "time_series",
                     "rawQuery": true,
-                    "rawSql": "SELECT $__timeGroupAlias(ts, 5m), avg(air_temp) AS \"Air Temp (°C)\", avg(air_humidity) AS \"Air Humidity (%)\", avg(light) AS \"Light (%)\" FROM readings WHERE $__timeFilter(ts) AND zone_id IN ($zone) AND zone_id <> 'e2e-test' AND device_id IN ($device) GROUP BY 1 ORDER BY 1;"
+                    "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(air_temp) AS \"Air Temp (°C)\", avg(air_humidity) AS \"Air Humidity (%)\", avg(light) AS \"Light (%)\" FROM readings WHERE $__timeFilter(ts) AND zone_id IN ($zone) AND zone_id <> 'e2e-test' AND device_id IN ($device) GROUP BY 1 ORDER BY 1;"
                 }
-            ]
+            ],
+            "interval": "30s",
+            "fieldConfig": {
+                "defaults": {
+                    "custom": {
+                        "spanNulls": 600000
+                    }
+                }
+            }
         },
         {
             "id": 3,
